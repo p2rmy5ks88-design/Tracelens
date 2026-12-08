@@ -34,8 +34,9 @@ class Services(QObject):
         return self.case.audit if self.case else None
 
     def remember(self, result) -> None:
-        sha = result.item.hashes.sha256
-        self.session_results = [r for r in self.session_results if r.item.hashes.sha256 != sha] + [result]
+        key = (result.item.hashes.sha256, str(result.item.path))
+        self.session_results = [r for r in self.session_results
+                                if (r.item.hashes.sha256, str(r.item.path)) != key] + [result]
         if self.case:
             self.case.add_result(result)
 

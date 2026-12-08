@@ -66,7 +66,7 @@ class SummaryCard(QFrame):
         self.sha_label.setText(f"SHA-256 {self._sha[:16]}…{self._sha[-8:]}   "
                                + ("✓ verified" if verified else "✕ changed since intake"))
         n = r.attention_count
-        self.attention_label.setText(f"⚠ {n} finding{'s' if n != 1 else ''} need attention" if n
+        self.attention_label.setText(f"⚠ {n} finding{'s need' if n != 1 else ' needs'} attention" if n
                                      else "✓ No findings need attention")
         counts: dict[str, int] = {}
         for f in r.findings:

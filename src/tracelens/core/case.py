@@ -12,10 +12,10 @@ from .models import EvidenceItem, ExamResult, Finding
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS items (
-  sha256 TEXT PRIMARY KEY, path TEXT, item_json TEXT, metadata_json TEXT,
-  derived_json TEXT, versions_json TEXT, examined_at TEXT);
+  sha256 TEXT, path TEXT, item_json TEXT, metadata_json TEXT,
+  derived_json TEXT, versions_json TEXT, examined_at TEXT, PRIMARY KEY (sha256, path));
 CREATE TABLE IF NOT EXISTS findings (
-  sha256 TEXT, ord INTEGER, finding_json TEXT, PRIMARY KEY (sha256, ord));
+  sha256 TEXT, path TEXT, ord INTEGER, finding_json TEXT, PRIMARY KEY (sha256, path, ord));
 """
 
 
@@ -63,30 +63,30 @@ class Case:
         return con
 
     def add_result(self, r: ExamResult) -> None:
-        sha = r.item.hashes.sha256
+        sha, path = r.item.hashes.sha256, str(r.item.path)
         with self._conn() as con:
-            con.execute("DELETE FROM findings WHERE sha256=?", (sha,))
+            con.execute("DELETE FROM findings WHERE sha256=? AND path=?", (sha, path))
             con.execute("INSERT OR REPLACE INTO items VALUES (?,?,?,?,?,?,?)",
-                        (sha, str(r.item.path), json.dumps(r.item.to_dict()),
+                        (sha, path, json.dumps(r.item.to_dict()),
                          json.dumps(r.metadata, default=str), json.dumps({k: str(v) for k, v in r.derived.items()}),
                          json.dumps(r.tool_versions), datetime.now(timezone.utc).isoformat()))
-            con.executemany("INSERT INTO findings VALUES (?,?,?)",
-                            [(sha, i, json.dumps(f.to_dict(), default=str)) for i, f in enumerate(r.findings)])
+            con.executemany("INSERT INTO findings VALUES (?,?,?,?)",
+                            [(sha, path, i, json.dumps(f.to_dict(), default=str)) for i, f in enumerate(r.findings)])
         con.close()
 
     def results(self) -> list[ExamResult]:
         con = self._conn()
         out = []
-        for sha, _, item_j, meta_j, der_j, ver_j, _ in con.execute("SELECT * FROM items ORDER BY examined_at"):
+        for sha, path, item_j, meta_j, der_j, ver_j, _ in con.execute("SELECT * FROM items ORDER BY examined_at"):
             fs = [Finding.from_dict(json.loads(x)) for (x,) in
-                  con.execute("SELECT finding_json FROM findings WHERE sha256=? ORDER BY ord", (sha,))]
+                  con.execute("SELECT finding_json FROM findings WHERE sha256=? AND path=? ORDER BY ord", (sha, path))]
             out.append(ExamResult(EvidenceItem.from_dict(json.loads(item_j)), json.loads(meta_j), fs,
                                   {k: Path(v) for k, v in json.loads(der_j).items()}, json.loads(ver_j)))
         con.close()
         return out
 
-    def remove(self, sha256: str) -> None:
+    def remove(self, sha256: str, path: str) -> None:
         with self._conn() as con:
-            con.execute("DELETE FROM findings WHERE sha256=?", (sha256,))
-            con.execute("DELETE FROM items WHERE sha256=?", (sha256,))
+            con.execute("DELETE FROM findings WHERE sha256=? AND path=?", (sha256, path))
+            con.execute("DELETE FROM items WHERE sha256=? AND path=?", (sha256, path))
         con.close()

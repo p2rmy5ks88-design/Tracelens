@@ -4,11 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
                                QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
+from ...cli import IMAGE_EXT
 from ...core.case import Case
+from ...examine import examine
+from ..workers import Task
 from ..dialogs.compare import CompareDialog
 from ..widgets.common import label
 
@@ -43,6 +47,7 @@ class NewCaseDialog(QDialog):
 
 
 class CasesPage(QWidget):
+    batch_done = Signal(int)
     COLS = ["File", "Needs attention", "Device", "Type", "SHA-256", "Examined path"]
 
     def __init__(self, services, window):
@@ -75,9 +80,14 @@ class CasesPage(QWidget):
         self.table.doubleClicked.connect(self._open_item)
         lay.addWidget(self.table, 1)
         bottom = QHBoxLayout()
+        self.batch_btn = QPushButton("Examine a folder…")
+        self.batch_btn.clicked.connect(self._pick_folder)
+        bottom.addWidget(self.batch_btn)
+        self.batch_status = label("", "muted")
         cmp = QPushButton("Compare two selected files")
         cmp.clicked.connect(self._compare)
         bottom.addWidget(cmp)
+        bottom.addWidget(self.batch_status)
         bottom.addStretch()
         lay.addLayout(bottom)
         services.case_changed.connect(lambda _: self.refresh())
@@ -144,6 +154,45 @@ class CasesPage(QWidget):
         r = self._results[idx.row()]
         self.window.show_page("Examine")
         self.window.examine_page.examine_path(r.item.path)
+
+    def _pick_folder(self):
+        p = QFileDialog.getExistingDirectory(self, "Folder of images to examine")
+        if p:
+            self.examine_folder(Path(p))
+
+    def examine_folder(self, folder: Path):
+        files = sorted(p for p in Path(folder).rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXT)
+        if not files:
+            self.batch_status.setText("No image files found in that folder.")
+            self.batch_done.emit(0)
+            return
+        self.batch_btn.setEnabled(False)
+        s = self.services
+
+        def job(progress, cancel):
+            out = []
+            for i, p in enumerate(files):
+                if cancel.is_set():
+                    break
+                out.append(examine(p, s.exiftool, s.workdir, audit=s.audit))
+                progress(i + 1, len(files), len(out))
+            return out
+
+        t = Task(job, with_progress=True)
+        t.signals.progress.connect(lambda a, b, n: self.batch_status.setText(f"Examining {int(a)} of {int(b)}…"))
+        t.signals.finished.connect(self._batch_finished)
+        t.signals.failed.connect(lambda m: (self.batch_status.setText(m.split("\n")[0]), self.batch_btn.setEnabled(True)))
+        self._batch_task = t
+        s.pool.start(t)
+
+    def _batch_finished(self, results):
+        for r in results:
+            self.services.remember(r)
+        flagged = sum(1 for r in results if r.attention_count)
+        self.batch_status.setText(f"{len(results)} files examined, {flagged} with findings that need attention")
+        self.batch_btn.setEnabled(True)
+        self.refresh()
+        self.batch_done.emit(len(results))
 
     def _compare(self):
         sel = self._selected()

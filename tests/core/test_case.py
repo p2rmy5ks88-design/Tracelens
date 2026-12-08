@@ -22,3 +22,10 @@ def test_case_readd_replaces(tmp_path, exiftool, corpus):
     for _ in range(2):
         c.add_result(examine(corpus["camera_jpeg"], exiftool, c.folder))
     assert len(c.results()) == 1
+
+
+def test_case_keeps_identical_copies_at_different_paths(tmp_path, exiftool, corpus):
+    c = Case.create(tmp_path / "dup", "1", "x")
+    c.add_result(examine(corpus["camera_jpeg"], exiftool, c.folder))
+    c.add_result(examine(corpus["unicode_jpeg"], exiftool, c.folder))
+    assert sorted(r.item.path.name for r in c.results()) == ["camera.jpg", "Ölandsresa å.jpg"]

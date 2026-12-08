@@ -60,3 +60,8 @@ def test_cli_usage_error():
 
 def test_cli_missing_file_error(tmp_path):
     assert cli("examine", tmp_path / "missing.jpg").returncode == 1
+
+
+def test_cli_singular_wording(corpus):
+    r = cli("examine", corpus["camera_jpeg"])
+    assert "1 finding needs attention" in r.stdout

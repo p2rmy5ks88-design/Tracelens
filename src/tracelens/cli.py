@@ -20,7 +20,7 @@ def _print_result(r) -> None:
     print(f"\n{r.item.path.name}  ({r.item.detected_type.upper()}, {r.item.size:,} bytes)")
     print(f"  SHA-256 {r.item.hashes.sha256}")
     n = r.attention_count
-    print(f"  {n} finding{'s' if n != 1 else ''} need attention" if n else "  No findings need attention")
+    print(f"  {n} finding{'s need' if n != 1 else ' needs'} attention" if n else "  No findings need attention")
     for f in sorted(r.findings, key=lambda f: -f.status.severity):
         print(f"  [{f.status.value}] {f.title} ({f.strength.value})")
 

@@ -70,3 +70,11 @@ def test_settings_theme_and_map(window):
     assert window.services.setting("online_map", False) is True
     sp.online_map.setChecked(False)
     assert window.services.setting("online_map", True) is False
+
+
+def test_batch_folder_into_cases(qtbot, window, corpus):
+    cp = window.cases_page
+    with qtbot.waitSignal(cp.batch_done, timeout=120000):
+        cp.examine_folder(corpus["camera_jpeg"].parent)
+    names = {cp.table.item(i, 0).text() for i in range(cp.table.rowCount())}
+    assert {"camera.jpg", "edited.jpg", "image.png"} <= names
