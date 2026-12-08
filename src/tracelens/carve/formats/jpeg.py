@@ -25,6 +25,8 @@ def find_end(src, start: int, max_size: int) -> EndResult:
             continue
         if m == 0xD9:
             return EndResult(pos + 2 - start, True)
+        if m == 0xD8:  # start of another image: this one is truncated
+            return EndResult(pos - start, False)
         if m == 0x01 or 0xD0 <= m <= 0xD7:
             pos += 2
             continue

@@ -12,11 +12,11 @@ from typing import Callable
 
 from ..core.audit import AuditLog
 from .formats import FORMATS, FormatSpec
-from .sources import DeviceSource, Source
+from .sources import DeviceSource, Source, disk_for_path, source_disk
 
 CHUNK = 8 * 1024 * 1024
 COPY = 1024 * 1024
-IMAGE_FORMATS = ["jpeg", "png", "gif", "bmp", "tiff", "webp", "isobmff"]
+IMAGE_FORMATS = ["jpeg", "png", "gif", "bmp", "tiff", "raf", "webp", "isobmff"]
 
 
 @dataclass
@@ -32,16 +32,17 @@ class CarvedFile:
 
 
 def _check_output(source: Source, outdir: Path) -> None:
-    if isinstance(source, DeviceSource) and os.name != "nt":
-        try:
-            if os.stat(outdir).st_dev == os.stat(source.device).st_rdev:
-                raise ValueError("Output folder must be on a different drive than the source")
-        except FileNotFoundError:
-            pass
+    src = source_disk(source)
+    if not src:
+        return
+    out = disk_for_path(outdir)
+    if out and out.lower() == src.lower():
+        raise ValueError("Output folder must be on a different drive than the source, "
+                         "or recovered files could overwrite the deleted data being recovered")
 
 
 def _decodes(path: Path, fmt: str) -> bool:
-    if fmt == "isobmff":
+    if fmt in ("isobmff", "raf"):
         return False
     try:
         from PIL import Image
@@ -68,18 +69,24 @@ def _candidates(buf: bytes, base: int, specs: list[FormatSpec], block: int, limi
 
 def carve(source: Source, outdir: Path, formats: list[str] | None = None, block_size: int = 512,
           progress: Callable[[int, int, int], None] | None = None,
-          cancel: threading.Event | None = None, audit: AuditLog | None = None) -> list[CarvedFile]:
+          cancel: threading.Event | None = None, audit: AuditLog | None = None,
+          hash_source: bool | None = None) -> list[CarvedFile]:
+    """Scan `source` for files. Complete, decodable files are skipped over; partial ones are not, so an
+    intact file that follows a truncated one is still found. The source is hashed during the same pass
+    (default: on for image files, off for devices)."""
     outdir = Path(outdir)
-    outdir.mkdir(parents=True, exist_ok=True)
     _check_output(source, outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    if hash_source is None:
+        hash_source = not isinstance(source, DeviceSource)
+    hashers = [hashlib.md5(), hashlib.sha1(), hashlib.sha256()] if hash_source else []
     specs = [FORMATS[f] for f in (formats or IMAGE_FORMATS) if f in FORMATS]
     overlap = max(len(s) + o for sp in specs for o, s in sp.headers)
     found: list[CarvedFile] = []
     if audit:
         audit.write("carve_started", source=source.description, size=source.size,
                     formats=[s.name for s in specs], block_size=block_size)
-    pos = 0
-    total = source.size
+    pos, skip_until, total = 0, 0, source.size
     while pos < total:
         if cancel is not None and cancel.is_set():
             break
@@ -87,9 +94,10 @@ def carve(source: Source, outdir: Path, formats: list[str] | None = None, block_
         if not buf:
             break
         limit = min(pos + CHUNK, total)
-        next_pos = limit
+        for h in hashers:
+            h.update(memoryview(buf)[:limit - pos])
         for start, spec in _candidates(buf, pos, specs, block_size, limit):
-            if found and start < found[-1].offset + found[-1].length:
+            if start < skip_until:
                 continue
             res = spec.find_end(source, start, spec.max_size)
             if not res.length:
@@ -99,18 +107,33 @@ def carve(source: Source, outdir: Path, formats: list[str] | None = None, block_
             if audit:
                 audit.write("carved", offset=start, length=res.length, format=spec.name,
                             file=cf.path.name, sha256=cf.sha256, complete=cf.complete)
+            if cf.complete and (cf.decodes or spec.name == "isobmff"):
+                skip_until = start + cf.length
             if cancel is not None and cancel.is_set():
                 break
-        if found and found[-1].offset + found[-1].length > next_pos:
-            end = found[-1].offset + found[-1].length
-            next_pos = -(-end // block_size) * block_size
-        pos = next_pos
+        pos = limit
         if progress:
-            progress(min(pos, total), total, len(found))
+            progress(pos, total, len(found))
     _write_csv(outdir, found)
+    complete_scan = pos >= total and not (cancel is not None and cancel.is_set())
+    if hashers:
+        _write_source_hashes(outdir, source, hashers, complete_scan, audit)
     if audit:
-        audit.write("carve_finished", files=len(found), cancelled=bool(cancel and cancel.is_set()))
+        audit.write("carve_finished", files=len(found), cancelled=not complete_scan)
     return found
+
+
+def _write_source_hashes(outdir: Path, source, hashers, complete: bool, audit) -> None:
+    names = ("MD5", "SHA-1", "SHA-256")
+    with open(outdir / "source_hashes.txt", "w", encoding="utf-8") as f:
+        f.write(f"Source: {source.description}\nSize: {source.size} bytes\n")
+        if complete:
+            for n, h in zip(names, hashers):
+                f.write(f"{n}: {h.hexdigest()}\n")
+        else:
+            f.write("Scan was stopped before the end; the source hash is incomplete and not recorded.\n")
+    if audit and complete:
+        audit.write("source_hashed", **{n.lower().replace("-", ""): h.hexdigest() for n, h in zip(names, hashers)})
 
 
 def _write(source, outdir: Path, index: int, start: int, res, spec: FormatSpec) -> CarvedFile:

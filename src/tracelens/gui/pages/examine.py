@@ -28,7 +28,9 @@ DEVICE_CHECKS = ("device", "quantization", "stripping")
 def _load_preview(path: Path) -> QImage | None:
     try:
         from PIL import Image, ImageOps
-        with Image.open(path) as im:
+        from ...checks.imaging import pil_limit
+        with pil_limit(), Image.open(path) as im:
+            im.draft("RGB", (1200, 900))
             im = ImageOps.exif_transpose(im)
             im.thumbnail((600, 450))
             im = im.convert("RGBA")
@@ -41,8 +43,10 @@ def _load_preview(path: Path) -> QImage | None:
 def _run_exam(services, path: Path):
     r = examine(path, services.exiftool, services.workdir, audit=services.audit)
     text = services.exiftool.read_text(r.item.path)
+    with open(r.item.path, "rb") as f:
+        head = f.read(LIMIT)
     return {"result": r, "text": text, "preview": _load_preview(r.item.path), "verified": reverify(r),
-            "head": open(r.item.path, "rb").read(LIMIT)}
+            "head": head}
 
 
 def _scroll(inner: QWidget) -> QScrollArea:
@@ -145,7 +149,7 @@ class ExaminePage(QWidget):
         t.signals.finished.connect(self._done)
         t.signals.failed.connect(self._failed)
         self._task = t
-        self.services.pool.start(t)
+        self.services.run(t)
 
     def _failed(self, msg: str):
         self.busy.emit(False)

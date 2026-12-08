@@ -8,6 +8,26 @@ from ..core.models import Finding, Status, Strength
 from .base import register, no_data
 
 # validation codes that concern trust in the signer rather than integrity of the content
+SCAN_BLOCK = 4 * 1024 * 1024
+
+
+def has_c2pa_data(path) -> bool:
+    """True if the file contains a JUMBF superbox labelled c2pa (streamed; bounded memory)."""
+    tail = b""
+    seen_jumb = seen_c2pa = False
+    with open(path, "rb") as f:
+        while True:
+            b = f.read(SCAN_BLOCK)
+            if not b:
+                return False
+            buf = tail + b
+            seen_jumb = seen_jumb or b"jumb" in buf
+            seen_c2pa = seen_c2pa or b"c2pa" in buf
+            if seen_jumb and seen_c2pa:
+                return True
+            tail = buf[-8:]
+
+
 TRUST_ONLY = ("signingCredential.untrusted", "signingCredential.ocsp", "timeStamp.untrusted",
               "timeStamp.mismatch", "signingCredential.expired")
 
@@ -19,6 +39,10 @@ class C2paCheck:
     applies_to = None
 
     def run(self, ctx):
+        none = no_data(self, "No Content Credentials (C2PA) are embedded in this file.",
+                       "No Content Credentials (C2PA)")
+        if ctx.item.size == 0 or not has_c2pa_data(ctx.item.path):
+            return [none]
         try:
             import c2pa
         except Exception:
@@ -26,14 +50,13 @@ class C2paCheck:
         try:
             reader = c2pa.Reader(str(ctx.item.path))
         except Exception as e:
-            name = type(e).__name__
-            if "NotFound" in name or "no JUMBF" in str(e) or "not supported" in str(e).lower() \
-                    or "UnsupportedType" in name:
-                return [no_data(self, "No Content Credentials (C2PA) are embedded in this file.",
-                                "No Content Credentials (C2PA)")]
-            return [Finding(self.id, "Content Credentials unreadable", Status.MANIPULATION_INDICATED,
-                            Strength.STRONG, f"A C2PA manifest is present but could not be read ({e}).",
-                            "A damaged manifest usually means the file was changed after signing.",
+            text = f"{type(e).__name__} {e}".lower()
+            if "notfound" in text or "no jumbf" in text or "unsupported" in text or "not supported" in text:
+                return [none]
+            return [Finding(self.id, "Content Credentials present but unreadable", Status.SUSPICIOUS,
+                            Strength.MODERATE, f"C2PA data is present but could not be read ({e}).",
+                            "The manifest may be damaged, truncated or in a version this tool cannot read. "
+                            "A damaged manifest can mean the file was changed after signing.",
                             {"error": str(e)})]
         with reader:
             store = json.loads(reader.json())

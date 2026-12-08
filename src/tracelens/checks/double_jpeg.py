@@ -31,14 +31,12 @@ def _coefficients(im: Image.Image) -> tuple[np.ndarray, np.ndarray] | None:
     if not q:
         return None
     qt = np.array(q[0], dtype=float).reshape(8, 8)  # Pillow gives natural (row-major) order
-    y = np.asarray(im.convert("YCbCr"))[..., 0].astype(float) - 128
-    h, w = y.shape
-    if h > CROP:
-        o = ((h - CROP) // 2) // 8 * 8
-        y = y[o:o + CROP]
-    if w > CROP:
-        o = ((w - CROP) // 2) // 8 * 8
-        y = y[:, o:o + CROP]
+    w, h = im.size
+    x0 = ((w - CROP) // 2) // 8 * 8 if w > CROP else 0
+    y0 = ((h - CROP) // 2) // 8 * 8 if h > CROP else 0
+    crop = im.crop((x0, y0, min(w, x0 + CROP), min(h, y0 + CROP)))
+    y = (np.asarray(crop if crop.mode == "L" else crop.convert("YCbCr").getchannel(0), dtype=np.float32)
+         .astype(float) - 128)
     h, w = (y.shape[0] // 8) * 8, (y.shape[1] // 8) * 8
     if h < 64 or w < 64:
         return None
@@ -74,8 +72,12 @@ class DoubleJpegCheck:
         im = None
         try:
             import io
-            im = Image.open(io.BytesIO(ctx.data()))
-            im.load()
+            from .imaging import pil_limit
+            with pil_limit():
+                im = Image.open(io.BytesIO(ctx.data()))
+                if im.mode in ("RGB", "YCbCr", "CMYK", "L"):
+                    im.draft("L", im.size)  # decode luminance only, at full resolution
+                im.load()
         except Exception:
             return [no_data(self, "The image could not be decoded.", "Image unreadable")]
         score = double_compression_score(im)

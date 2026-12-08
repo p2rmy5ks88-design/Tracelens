@@ -12,10 +12,29 @@ from .base import register, no_data
 from .imaging import side_by_side, ssim
 
 MATCH, PARTIAL = 0.80, 0.55
-AREA_MANIP, AREA_PARTIAL = 0.05, 0.01   # share of picture that changed colour clearly
+AREA_MANIP, AREA_PARTIAL = 0.05, 0.03   # share of picture that changed colour clearly
+SSIM_WITH_AREA = 0.85                   # area only counts as manipulation when SSIM is also below this
+BAR_LUMA = 18
 COMPARE_W = 64
 PIXEL_DIFF = 40
 ASPECT_TOL = 0.03
+
+
+def trim_bars(im: Image.Image) -> Image.Image:
+    """Remove black letter-box / pillar-box bars that cameras add to fit a fixed thumbnail size."""
+    g = np.asarray(im.convert("L"), dtype=np.float64)
+    rows = np.where(g.mean(axis=1) > BAR_LUMA)[0]
+    cols = np.where(g.mean(axis=0) > BAR_LUMA)[0]
+    if len(rows) < g.shape[0] * 0.5 or len(cols) < g.shape[1] * 0.5:
+        return im
+    box = (int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)
+    if box == (0, 0, im.width, im.height):
+        return im
+    # drop one more pixel at each trimmed edge (JPEG ringing on the bar boundary)
+    l, t, r, b = box
+    l, t = l + (l > 0), t + (t > 0)
+    r, b = r - (r < im.width), b - (b < im.height)
+    return im.crop((l, t, r, b))
 
 
 @register
@@ -45,6 +64,7 @@ class ThumbnailCheck:
         orient = ctx.meta.get("IFD0:Orientation")
         if orient in (3, 6, 8):
             thumb = thumb.rotate({3: 180, 6: 270, 8: 90}[orient], expand=True)
+        thumb = trim_bars(thumb)
         ar_main, ar_th = main.width / main.height, thumb.width / thumb.height
         aspect_diff = abs(ar_main - ar_th) / ar_main
         # thumbnails may be letter-boxed: crop thumb to main aspect before comparing
@@ -64,7 +84,8 @@ class ThumbnailCheck:
         expl = ("Cameras write a small preview when the photo is taken. Many editors change the main "
                 "image but leave the old preview, so a different-looking thumbnail shows the picture "
                 "was altered after capture.")
-        if score < PARTIAL or area >= AREA_MANIP or (aspect_diff > ASPECT_TOL and score < MATCH):
+        if score < PARTIAL or (area >= AREA_MANIP and score < SSIM_WITH_AREA) \
+                or (aspect_diff > ASPECT_TOL and score < MATCH):
             return [Finding(self.id, "Embedded thumbnail shows different content",
                             Status.MANIPULATION_INDICATED, Strength.STRONG,
                             f"The embedded thumbnail differs from the main image: about {area:.0%} of the picture "

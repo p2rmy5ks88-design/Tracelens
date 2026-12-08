@@ -21,7 +21,25 @@ DATE_TAGS = {
     "TrackCreateDate": "Track created", "MediaCreateDate": "Media created",
     "DigitalCreationDateTime": "Digital creation (IPTC)", "DateTimeCreated": "Created (IPTC)",
     "SonyDateTime": "Maker-note date", "TimeStamp": "Maker-note time stamp",
+    "CreationDate": "Created (QuickTime Keys)", "TrackModifyDate": "Track modified",
+    "MediaModifyDate": "Media modified",
 }
+UTC_GROUPS = ("QuickTime", "Track", "Media")
+ORIGINAL_KEYS = ("Composite:SubSecDateTimeOriginal", "ExifIFD:DateTimeOriginal", "*:DateTimeOriginal",
+                 "Keys:CreationDate", "ExifIFD:CreateDate", "QuickTime:CreateDate", "*:CreateDate")
+
+
+def date_value(meta, key: str) -> datetime | None:
+    """Parse a date from metadata; QuickTime/Track/Media dates without a zone are UTC by definition."""
+    keys = list(meta.find(key[2:])) if key.startswith("*:") else [key]
+    for k in keys:
+        dt = parse_exif_datetime(meta.raw.get(k))
+        if dt is None:
+            continue
+        if dt.tzinfo is None and k.split(":", 1)[0].startswith(UTC_GROUPS):
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    return None
 SKIP_GROUPS = {"Composite"}
 
 
@@ -98,6 +116,8 @@ class TimestampCheck:
             dt = parse_exif_datetime(val)
             if dt is None:
                 continue
+            if dt.tzinfo is None and g.startswith(UTC_GROUPS):
+                dt = dt.replace(tzinfo=timezone.utc)
             rows.append({"source": DATE_TAGS[tag], "tag": key, "value_iso": dt.isoformat(),
                          "_dt": dt})
         rows.sort(key=lambda r: (r["_dt"].replace(tzinfo=None) if r["_dt"].tzinfo is None
@@ -108,8 +128,7 @@ class TimestampCheck:
         m = ctx.meta
         rows = self.timeline(m)
         timeline = [{k: v for k, v in r.items() if k != "_dt"} for r in rows]
-        orig = parse_exif_datetime(m.get("Composite:SubSecDateTimeOriginal", "ExifIFD:DateTimeOriginal",
-                                         "*:DateTimeOriginal", "ExifIFD:CreateDate", "*:CreateDate"))
+        orig = next((d for d in (date_value(m, k) for k in ORIGINAL_KEYS) if d), None)
         if orig is None:
             f = no_data(self, "No capture date is recorded in the file metadata.", "No capture date")
             f.evidence = {"timeline": timeline}
@@ -122,7 +141,7 @@ class TimestampCheck:
                        + ("" if orig.tzinfo else " (camera local time, time zone not recorded)") + ".",
                        "Taken from DateTimeOriginal. All other date sources are compared against it.",
                        {"original": orig.isoformat(), "timeline": timeline})]
-        mod = parse_exif_datetime(m.get("IFD0:ModifyDate"))
+        mod = date_value(m, "IFD0:ModifyDate") or date_value(m, "QuickTime:ModifyDate")
         if mod:
             moff = parse_offset(m.get("ExifIFD:OffsetTime"))
             if mod.tzinfo is None and moff:

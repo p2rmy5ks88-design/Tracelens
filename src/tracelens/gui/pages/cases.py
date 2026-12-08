@@ -168,13 +168,17 @@ class CasesPage(QWidget):
             return
         self.batch_btn.setEnabled(False)
         s = self.services
+        workdir, audit = s.workdir, s.audit
 
         def job(progress, cancel):
             out = []
             for i, p in enumerate(files):
                 if cancel.is_set():
                     break
-                out.append(examine(p, s.exiftool, s.workdir, audit=s.audit))
+                try:
+                    out.append(examine(p, s.exiftool, workdir, audit=audit))
+                except Exception:  # skip unreadable files, keep the rest
+                    pass
                 progress(i + 1, len(files), len(out))
             return out
 
@@ -183,7 +187,7 @@ class CasesPage(QWidget):
         t.signals.finished.connect(self._batch_finished)
         t.signals.failed.connect(lambda m: (self.batch_status.setText(m.split("\n")[0]), self.batch_btn.setEnabled(True)))
         self._batch_task = t
-        s.pool.start(t)
+        s.run(t)
 
     def _batch_finished(self, results):
         for r in results:

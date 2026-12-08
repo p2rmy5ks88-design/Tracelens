@@ -35,5 +35,8 @@ class StrippingCheck:
                                 f"{len(missing)} tags that camera always writes.",
                                 "Missing exposure data suggests the metadata was partly rewritten or "
                                 "copied from another file.", {"missing": missing})]
-        return [Finding(self.id, "Metadata appears complete", Status.CONSISTENT, Strength.WEAK,
-                        "The expected camera exposure tags are present.")]
+        if make.startswith(CAMERA_MAKES):
+            return [Finding(self.id, "Metadata appears complete", Status.CONSISTENT, Strength.WEAK,
+                            "The exposure tags this camera always writes are present.")]
+        return [Finding(self.id, "Completeness not assessed", Status.NO_DATA, Strength.WEAK,
+                        "No known camera make is claimed, so there is no expected set of tags to compare with.")]

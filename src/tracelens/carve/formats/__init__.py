@@ -48,8 +48,8 @@ class Cursor:
 
 
 def _load() -> dict[str, FormatSpec]:
-    from . import bmp, gif, isobmff, jpeg, png, tiff, webp
-    specs = [jpeg.SPEC, png.SPEC, gif.SPEC, bmp.SPEC, tiff.SPEC, webp.SPEC, isobmff.SPEC]
+    from . import bmp, gif, isobmff, jpeg, png, raf, tiff, webp
+    specs = [jpeg.SPEC, png.SPEC, gif.SPEC, bmp.SPEC, tiff.SPEC, raf.SPEC, webp.SPEC, isobmff.SPEC]
     return {s.name: s for s in specs}
 
 

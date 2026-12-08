@@ -30,6 +30,7 @@ class CheckContext:
     _data: bytes | None = field(default=None, repr=False)
     _image: object = field(default=None, repr=False)
     _image_loaded: bool = field(default=False, repr=False)
+    image_scale: int = 1
 
     def data(self) -> bytes:
         if self._data is None:
@@ -44,10 +45,11 @@ class CheckContext:
         if not self._image_loaded:
             self._image_loaded = True
             try:
-                from PIL import Image, ImageOps
-                im = Image.open(io.BytesIO(self.data()))
-                im.load()
-                self._image = ImageOps.exif_transpose(im)
+                from PIL import ImageOps
+                from .imaging import open_working_image, pil_limit
+                im, self.image_scale = open_working_image(self.data())
+                with pil_limit():
+                    self._image = ImageOps.exif_transpose(im)
             except Exception:
                 self._image = None
         return self._image
@@ -115,6 +117,16 @@ def run_checks(ctx: CheckContext, ids: list[str] | None = None) -> list[Finding]
     if ids is not None:
         checks = [_REGISTRY[i] for i in ids if i in _REGISTRY]
     out: list[Finding] = []
+    from .imaging import pil_limit
+    try:
+        with pil_limit():
+            _run_all(ctx, checks, out)
+    finally:
+        ctx._image, ctx._data = None, None  # release large buffers as soon as the checks are done
+    return out
+
+
+def _run_all(ctx: CheckContext, checks, out: list[Finding]) -> None:
     for c in checks:
         if c.applies_to is not None and ctx.item.detected_type not in c.applies_to:
             out.append(not_applicable(c, ctx.item.detected_type))
@@ -126,4 +138,3 @@ def run_checks(ctx: CheckContext, ids: list[str] | None = None) -> list[Finding]
                                Status.NOTE, Strength.WEAK,
                                f"{c.title} could not be completed on this file ({e}).",
                                traceback.format_exc()))
-    return out

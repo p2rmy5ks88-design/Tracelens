@@ -97,5 +97,11 @@ class MainWindow(QMainWindow):
         self.services.shutdown()
 
     def closeEvent(self, e):
+        if self.services.busy():
+            r = QMessageBox.question(self, "Stop running work?",
+                                     "A scan or examination is still running. Stop it and quit?")
+            if r != QMessageBox.Yes:
+                e.ignore()
+                return
         self.shutdown()
         super().closeEvent(e)

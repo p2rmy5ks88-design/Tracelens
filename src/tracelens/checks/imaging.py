@@ -2,8 +2,45 @@
 """Small numeric image helpers (no SciPy dependency)."""
 from __future__ import annotations
 
+import contextlib
+import io
+
 import numpy as np
 from PIL import Image
+
+MAX_WORK_PIXELS = 24_000_000      # images above this are decoded at reduced scale for whole-image checks
+PIXEL_LIMIT = 1_000_000_000       # evidence files are trusted to be images; refuse only absurd sizes
+
+
+@contextlib.contextmanager
+def pil_limit():
+    """Raise Pillow's decompression-bomb limit so valid 200 MP photos are not called unreadable."""
+    old = Image.MAX_IMAGE_PIXELS
+    Image.MAX_IMAGE_PIXELS = PIXEL_LIMIT
+    try:
+        yield
+    finally:
+        Image.MAX_IMAGE_PIXELS = old
+
+
+def open_working_image(data: bytes) -> tuple[Image.Image, int]:
+    """Decode for whole-image checks, using JPEG DCT scaling to stay under MAX_WORK_PIXELS.
+    Returns (image, scale) where scale is the reduction factor (1 = full resolution)."""
+    with pil_limit():
+        im = Image.open(io.BytesIO(data))
+        scale = 1
+        w, h = im.size
+        while (w // scale) * (h // scale) > MAX_WORK_PIXELS and scale < 8:
+            scale *= 2
+        if scale > 1 and im.format == "JPEG":
+            im.draft(im.mode if im.mode in ("RGB", "L") else "RGB", (w // scale, h // scale))
+        elif scale > 1:
+            im.load()
+            im = im.reduce(scale)
+            return im, scale
+        im.load()
+        actual = max(1, round(w / im.size[0]))
+        return im, actual
 
 
 def to_gray_array(im: Image.Image) -> np.ndarray:

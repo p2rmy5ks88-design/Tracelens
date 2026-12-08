@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import subprocess
 import sys
 import threading
@@ -38,38 +39,48 @@ class ExifTool:
     def __init__(self, cmd: list[str] | None = None):
         self.cmd = cmd or find_exiftool()
         self._proc: subprocess.Popen | None = None
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._n = 0
         self._stderr: list[bytes] = []
         self.version = ""
 
     # -- lifecycle --------------------------------------------------------
     def start(self) -> "ExifTool":
-        if self._proc:
+        with self._lock:
+            if self._proc and self._proc.poll() is None:
+                return self
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            self._proc = subprocess.Popen(
+                self.cmd + ["-stay_open", "True", "-@", "-"], stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags)
+            threading.Thread(target=self._drain, args=(self._proc,), daemon=True).start()
+            self.version = self._request(["-ver"]).decode().strip()
             return self
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        self._proc = subprocess.Popen(
-            self.cmd + ["-stay_open", "True", "-@", "-"], stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=flags)
-        threading.Thread(target=self._drain, daemon=True).start()
-        self.version = self._execute(["-ver"]).decode().strip()
-        return self
 
-    def _drain(self) -> None:
-        assert self._proc and self._proc.stderr
-        for line in self._proc.stderr:
+    def _drain(self, proc) -> None:
+        for line in proc.stderr:
             self._stderr.append(line)
             del self._stderr[:-200]
 
     def stop(self) -> None:
-        if not self._proc:
-            return
-        try:
-            self._proc.stdin.write(b"-stay_open\nFalse\n")
-            self._proc.stdin.flush()
-            self._proc.wait(timeout=5)
-        except Exception:
-            self._proc.kill()
+        with self._lock:
+            if not self._proc:
+                return
+            try:
+                self._proc.stdin.write(b"-stay_open\nFalse\n")
+                self._proc.stdin.flush()
+                self._proc.wait(timeout=5)
+            except Exception:
+                self._proc.kill()
+            self._proc = None
+
+    def _kill(self) -> None:
+        if self._proc:
+            try:
+                self._proc.kill()
+                self._proc.wait(timeout=5)
+            except Exception:
+                pass
         self._proc = None
 
     def __enter__(self) -> "ExifTool":
@@ -80,12 +91,28 @@ class ExifTool:
 
     # -- requests ---------------------------------------------------------
     def _execute(self, args: list[str]) -> bytes:
-        if not self._proc:
-            self.start()
+        """Run one request; if the ExifTool process has died, restart it once and retry."""
+        for attempt in (1, 2):
+            with self._lock:
+                try:
+                    if not self._proc or self._proc.poll() is not None:
+                        self._kill()
+                        self.start()
+                    return self._request(args)
+                except (OSError, ExifToolError):
+                    self._kill()
+                    if attempt == 2:
+                        raise ExifToolError("ExifTool stopped responding and could not be restarted")
+        raise AssertionError("unreachable")
+
+    def _request(self, args: list[str]) -> bytes:
         with self._lock:
+            if any("\n" in a or "\r" in a for a in args):
+                raise ExifToolError("File names containing line breaks are not supported")
             self._n += 1
-            marker = f"{{ready{self._n}}}".encode()
-            payload = "\n".join(args + [f"-execute{self._n}"]) + "\n"
+            tag = f"{self._n}{secrets.randbelow(10**9):09d}"  # -execute accepts digits only
+            marker = f"{{ready{tag}}}".encode()
+            payload = "\n".join(args + [f"-execute{tag}"]) + "\n"
             self._proc.stdin.write(payload.encode("utf-8"))
             self._proc.stdin.flush()
             out = bytearray()

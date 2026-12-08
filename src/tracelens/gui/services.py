@@ -21,6 +21,7 @@ class Services(QObject):
         self.scratch = Path(workdir) if workdir else Path(tempfile.mkdtemp(prefix="tracelens_"))
         self.case = None
         self.session_results: list = []
+        self._tasks: list = []
 
     def start(self) -> None:
         self.exiftool.start()
@@ -53,6 +54,19 @@ class Services(QObject):
             return v in (True, "true", "1", 1)
         return v
 
+    def run(self, task) -> None:
+        """Start a background Task and keep track of it so it can be cancelled on shutdown."""
+        self._tasks = [t for t in self._tasks if not getattr(t, "done", False)]
+        self._tasks.append(task)
+        task.signals.finished.connect(lambda *_: setattr(task, "done", True))
+        task.signals.failed.connect(lambda *_: setattr(task, "done", True))
+        self.pool.start(task)
+
+    def busy(self) -> bool:
+        return any(not getattr(t, "done", False) for t in self._tasks)
+
     def shutdown(self) -> None:
-        self.pool.waitForDone(5000)
+        for t in self._tasks:
+            t.cancel.set()
+        self.pool.waitForDone(3000)
         self.exiftool.stop()

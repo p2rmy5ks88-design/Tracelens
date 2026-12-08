@@ -7,7 +7,8 @@ MAKER_GROUPS = ("Apple", "Canon", "Nikon", "Sony", "Samsung", "Panasonic", "Fuji
                 "Pentax", "Ricoh", "Leica", "Sigma", "Kodak", "Casio", "Minolta", "DJI", "GoPro",
                 "Google", "Huawei", "Motorola", "HP", "Sanyo", "Reconyx", "Nintendo", "Microsoft",
                 "Qualcomm", "Samsung", "Xiaomi", "Hasselblad", "PhaseOne", "Phase One", "JVC",
-                "GE", "FLIR", "Parrot")
+                "GE", "FLIR", "Parrot", "MakerUnknown", "Kyocera", "Minolta", "Nikon Capture", "Sanyo", "Ricoh",
+                "Lytro", "Insta360")
 
 
 @register

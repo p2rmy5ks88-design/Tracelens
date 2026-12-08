@@ -15,14 +15,14 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QFileDialog, QGridLayout
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from ...carve.scanner import IMAGE_FORMATS, carve
-from ...carve.sources import is_device_path, list_devices, open_source
+from ...carve.sources import is_device_path, list_devices, open_source, output_conflict
 from ...examine import examine
 from ..widgets.common import card, label, page_widget
 from ..widgets.thumb_grid import ThumbGrid
 from ..workers import Task
 
 FORMAT_LABELS = {"jpeg": "JPEG photos", "png": "PNG images", "gif": "GIF images", "bmp": "BMP images",
-                 "tiff": "TIFF and camera RAW (DNG, CR2, NEF, ARW…)", "webp": "WebP images",
+                 "tiff": "TIFF and camera RAW (DNG, CR2, NEF, ARW, ORF, RW2)", "raf": "Fujifilm RAW (RAF)", "webp": "WebP images",
                  "isobmff": "HEIC, AVIF, CR3 and video (MP4, MOV)"}
 IMAGE_FILTER = "Disk images and evidence files (*.dd *.img *.raw *.bin *.001 *.E01 *.Ex01 *.iso);;All files (*)"
 
@@ -226,7 +226,7 @@ class RecoverPage(QWidget):
             return "Choose a folder for the recovered files."
         if not self.formats():
             return "Choose at least one file type."
-        return None
+        return output_conflict(src, Path(self.out_edit.text().strip()))
 
     def _next(self, step: int):
         err = self.validate(step - 1)
@@ -305,7 +305,7 @@ class RecoverPage(QWidget):
         self._task.signals.progress.connect(self._progress)
         self._task.signals.finished.connect(self._done)
         self._task.signals.failed.connect(self._failed)
-        self.services.pool.start(self._task)
+        self.services.run(self._task)
 
     def _progress(self, done: float, total: float, n: int):
         frac = done / total if total else 1
@@ -349,21 +349,31 @@ class RecoverPage(QWidget):
         paths = [f.path for f in self.found]
         self.examine_btn.setEnabled(False)
         self.run_title.setText(f"Examining {len(paths)} recovered files…")
+        svc = self.services
+        workdir, audit = svc.workdir, svc.audit
 
         def job(progress, cancel):
             out = []
             for i, p in enumerate(paths):
                 if cancel.is_set():
                     break
-                out.append(examine(p, self.services.exiftool, self.services.workdir, audit=self.services.audit))
+                try:
+                    out.append(examine(p, svc.exiftool, workdir, audit=audit))
+                except Exception:  # skip unreadable recovered files, keep the rest
+                    pass
                 progress(i + 1, len(paths), len(out))
             return out
 
         t = Task(job, with_progress=True)
         t.signals.progress.connect(lambda a, b, n: self.bar.setValue(int(1000 * a / max(b, 1))))
         t.signals.finished.connect(self._examined)
+        t.signals.failed.connect(self._examine_failed)
         self._task = t
-        self.services.pool.start(t)
+        self.services.run(t)
+
+    def _examine_failed(self, msg: str):
+        self.run_title.setText("Examination stopped: " + msg.split("\n")[0])
+        self.examine_btn.setEnabled(True)
 
     def _examined(self, results):
         for r in results:

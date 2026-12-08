@@ -7,16 +7,18 @@ from . import Cursor, EndResult, FormatSpec, MB
 TYPE_SIZE = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4, 16: 8, 17: 8, 18: 8}
 PAIRS = {273: 279, 324: 325, 513: 514}
 IFD_POINTERS = {330, 34665, 34853, 40965}
+VARIANTS = {b"IIRO": "orf", b"IIRS": "orf", b"IIU\x00": "rw2"}
 MAKE_EXT = {"canon": "cr2", "nikon": "nef", "sony": "arw", "pentax": "pef", "samsung": "srw"}
 
 
 def find_end(src, start, max_size):
     c = Cursor(src, start, max_size)
     h = c.get(start, 8)
-    if h[:4] == b"II*\x00":
-        e = "<"
-    elif h[:4] == b"MM\x00*":
+    variant = VARIANTS.get(h[:4])
+    if h[:4] == b"MM\x00*":
         e = ">"
+    elif h[:4] == b"II*\x00" or variant:
+        e = "<"
     else:
         return EndResult(None, False)
     first = struct.unpack(e + "I", h[4:8])[0]
@@ -74,10 +76,11 @@ def find_end(src, start, max_size):
         nxt = struct.unpack(e + "I", raw[n * 12:n * 12 + 4])[0]
         if nxt:
             todo.append(nxt)
-    ext = "dng" if dng else next((v for k, v in MAKE_EXT.items() if make.startswith(k)), "tif")
+    ext = variant or ("dng" if dng else next((v for k, v in MAKE_EXT.items() if make.startswith(k)), "tif"))
     if c.get(start + 8, 2) == b"CR":
         ext = "cr2"
     return EndResult(min(end, c.end - start), start + end <= c.end, ext)
 
 
-SPEC = FormatSpec("tiff", "tif", [(0, b"II*\x00"), (0, b"MM\x00*")], 256 * MB, find_end)
+SPEC = FormatSpec("tiff", "tif", [(0, b"II*\x00"), (0, b"MM\x00*"), (0, b"IIRO"), (0, b"IIRS"), (0, b"IIU\x00")],
+                  256 * MB, find_end)

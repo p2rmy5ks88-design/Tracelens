@@ -24,14 +24,21 @@ class Task(QRunnable):
         self.fn, self.args, self.kwargs = fn, args, kwargs
         self.signals = _Signals()
         self.cancel = threading.Event()
+        self.done = False
+        self.setAutoDelete(False)
         if with_progress:
             self.kwargs["progress"] = lambda a, b, c: self.signals.progress.emit(float(a), float(b), int(c))
             self.kwargs["cancel"] = self.cancel
 
     def run(self) -> None:
+        if self.cancel.is_set():
+            self.done = True
+            return
         try:
             res = self.fn(*self.args, **self.kwargs)
         except Exception as e:  # surfaced in the interface
+            self.done = True
             self.signals.failed.emit(f"{type(e).__name__}: {e}\n\n{traceback.format_exc()}")
             return
+        self.done = True
         self.signals.finished.emit(res)

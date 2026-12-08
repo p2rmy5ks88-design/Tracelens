@@ -25,6 +25,11 @@ def _print_result(r) -> None:
         print(f"  [{f.status.value}] {f.title} ({f.strength.value})")
 
 
+def _safe_output(out: Path, evidence) -> None:
+    if any(out.resolve() == Path(e).resolve() for e in evidence):
+        raise ValueError(f"Refusing to overwrite evidence file {out}")
+
+
 def _workdir(case):
     return case.folder if case else Path(tempfile.mkdtemp(prefix="tracelens_"))
 
@@ -44,27 +49,34 @@ def _open_case(path: str | None, create: bool = True):
 def cmd_examine(a) -> int:
     from .examine import examine
     from .metadata.exiftool import ExifTool
+    missing = [f for f in a.files if not Path(f).is_file()]
+    if missing:
+        print(f"error: {missing[0]} is not a file", file=sys.stderr)
+        return 1
     case = _open_case(a.case)
-    results = []
+    results, errors = [], 0
     with ExifTool() as et:
         for f in a.files:
             p = Path(f)
-            if not p.is_file():
-                print(f"error: {p} is not a file", file=sys.stderr)
-                return 1
-            r = examine(p, et, _workdir(case), audit=case.audit if case else None)
+            try:
+                r = examine(p, et, _workdir(case), audit=case.audit if case else None)
+            except Exception as e:  # keep going: one unreadable file must not stop the rest
+                errors += 1
+                print(f"error: {p}: {e}", file=sys.stderr)
+                continue
             if case:
                 case.add_result(r)
             results.append(r)
             _print_result(r)
     if a.json:
+        _safe_output(Path(a.json), [r.item.path for r in results])
         Path(a.json).write_text(json.dumps([{"item": r.item.to_dict(), "metadata": r.metadata,
                                              "findings": [f.to_dict() for f in r.findings],
                                              "tool_versions": r.tool_versions} for r in results],
                                            indent=2, default=str, ensure_ascii=False), encoding="utf-8")
-    if a.report:
+    if a.report and results:
         _report(results, Path(a.report), case, a.examiner or "", a.case_number or "")
-    return 0
+    return 1 if errors else 0
 
 
 def cmd_batch(a) -> int:
@@ -79,13 +91,19 @@ def cmd_batch(a) -> int:
     rows = []
     with ExifTool() as et:
         for p in files:
-            r = examine(p, et, _workdir(case), audit=case.audit if case else None)
+            try:
+                r = examine(p, et, _workdir(case), audit=case.audit if case else None)
+            except Exception as e:  # record the failure and continue with the next file
+                rows.append([str(p), "", "", "ERROR", f"{type(e).__name__}: {e}"])
+                print(f"    ERROR {p}: {e}")
+                continue
             if case:
                 case.add_result(r)
             worst = max(r.findings, key=lambda f: f.status.severity)
             rows.append([str(p), r.item.hashes.sha256, r.attention_count, worst.status.value, worst.title])
             print(f"{r.attention_count:>2}  {worst.status.value:<24} {p}")
     if a.csv:
+        _safe_output(Path(a.csv), files)
         with open(a.csv, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["file", "sha256", "attention", "worst_status", "worst_finding"])
@@ -203,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except (OSError, ValueError, ImportError) as e:
+    except (OSError, ValueError, ImportError, RuntimeError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 

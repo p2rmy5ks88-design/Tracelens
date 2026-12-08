@@ -1,4 +1,6 @@
 """Session-wide forensic test corpus built with Pillow + ExifTool."""
+import os
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import shutil
 from pathlib import Path
 
