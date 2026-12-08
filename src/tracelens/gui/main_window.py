@@ -53,6 +53,7 @@ class MainWindow(QMainWindow):
         about.clicked.connect(self.about)
         sv.addWidget(about)
         self.case_label = label("No case open", "muted", wrap=True)
+        self.case_label.setContentsMargins(12, 6, 0, 0)
         sv.addWidget(self.case_label)
         self.services.case_changed.connect(
             lambda c: self.case_label.setText(f"Case {c.case_number or c.folder.name}" if c else "No case open"))

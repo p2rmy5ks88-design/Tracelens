@@ -156,8 +156,7 @@ class ExaminePage(QWidget):
         self.busy.emit(False)
         r = payload["result"]
         self.result = r
-        if self.services.case:
-            self.services.case.add_result(r)
+        self.services.remember(r)
         self.summary.set_result(r, payload["preview"], payload["verified"])
         self._fill(r, payload)
         self.stack.setCurrentIndex(2)

@@ -20,6 +20,7 @@ class Services(QObject):
         self.settings = QSettings("TraceLens", "TraceLens")
         self.scratch = Path(workdir) if workdir else Path(tempfile.mkdtemp(prefix="tracelens_"))
         self.case = None
+        self.session_results: list = []
 
     def start(self) -> None:
         self.exiftool.start()
@@ -31,6 +32,15 @@ class Services(QObject):
     @property
     def audit(self):
         return self.case.audit if self.case else None
+
+    def remember(self, result) -> None:
+        sha = result.item.hashes.sha256
+        self.session_results = [r for r in self.session_results if r.item.hashes.sha256 != sha] + [result]
+        if self.case:
+            self.case.add_result(result)
+
+    def results(self) -> list:
+        return self.case.results() if self.case else list(self.session_results)
 
     def set_case(self, case) -> None:
         self.case = case

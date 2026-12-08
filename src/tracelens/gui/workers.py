@@ -13,7 +13,7 @@ from PySide6.QtCore import QObject, QRunnable, Signal
 class _Signals(QObject):
     finished = Signal(object)
     failed = Signal(str)
-    progress = Signal(int, int, int)
+    progress = Signal(float, float, int)
 
 
 class Task(QRunnable):
@@ -25,7 +25,7 @@ class Task(QRunnable):
         self.signals = _Signals()
         self.cancel = threading.Event()
         if with_progress:
-            self.kwargs["progress"] = lambda a, b, c: self.signals.progress.emit(int(a // 1024), int(b // 1024), c)
+            self.kwargs["progress"] = lambda a, b, c: self.signals.progress.emit(float(a), float(b), int(c))
             self.kwargs["cancel"] = self.cancel
 
     def run(self) -> None:
