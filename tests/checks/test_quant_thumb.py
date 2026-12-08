@@ -37,14 +37,14 @@ def test_quant_no_camera_claim_is_note(exiftool, corpus, tmp_path):
 def test_thumbnail_match(exiftool, corpus, tmp_path):
     fs = run("thumbnail", corpus["camera_jpeg"], exiftool, tmp_path)
     assert fs[0].status == Status.CONSISTENT and fs[0].strength == Strength.STRONG
-    assert fs[0].evidence["ssim"] >= 0.80
+    assert fs[0].evidence["ssim"] >= 0.80 and fs[0].evidence["changed_area"] < 0.01
     assert Path(fs[0].evidence["figure"]).exists()
 
 
 def test_thumbnail_mismatch(exiftool, corpus, tmp_path):
     fs = run("thumbnail", corpus["edited_jpeg"], exiftool, tmp_path)
-    assert fs[0].status in (Status.MANIPULATION_INDICATED, Status.SUSPICIOUS)
-    assert fs[0].evidence["ssim"] < 0.80
+    assert fs[0].status == Status.MANIPULATION_INDICATED
+    assert fs[0].evidence["changed_area"] >= 0.05
 
 
 def test_thumbnail_none_stripped(exiftool, corpus, tmp_path):

@@ -33,7 +33,7 @@ METHODOLOGY_TEXT = [
     ("Compression fingerprint", "JPEG quantisation tables are compared with ExifTool's JPEGDigest database. "
      "Many current phones use adaptive tables that are not in the database."),
     ("Thumbnail", "The embedded thumbnail is compared with a downscaled copy of the main image using structural "
-     "similarity (SSIM). Below 0.80 is reported as partly different, below 0.55 as different content."),
+     "similarity (SSIM) on small, slightly blurred colour copies, and by the share of the picture whose colour differs clearly. Over 5 % changed area or SSIM below 0.55 is reported as different content; over 1 % or SSIM below 0.80 as partly different."),
     ("Double compression", "Low-frequency DCT coefficient histograms are tested for periodic gaps left by an "
      "earlier, coarser compression. Re-saving at a lower quality than before cannot be detected this way, and "
      "images with little texture cannot be assessed."),

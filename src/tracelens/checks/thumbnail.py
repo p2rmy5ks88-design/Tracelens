@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import io
 
-from PIL import Image, ImageOps
+import numpy as np
+from PIL import Image, ImageFilter, ImageOps
 
 from ..core.models import Finding, Status, Strength
 from .base import register, no_data
-from .imaging import side_by_side, ssim, to_gray_array
+from .imaging import side_by_side, ssim
 
 MATCH, PARTIAL = 0.80, 0.55
+AREA_MANIP, AREA_PARTIAL = 0.05, 0.01   # share of picture that changed colour clearly
+COMPARE_W = 64
+PIXEL_DIFF = 40
 ASPECT_TOL = 0.03
 
 
@@ -46,22 +50,27 @@ class ThumbnailCheck:
         # thumbnails may be letter-boxed: crop thumb to main aspect before comparing
         th = ImageOps.fit(thumb, (thumb.width, max(1, round(thumb.width / ar_main)))) \
             if aspect_diff <= 0.35 else thumb
-        small = main.resize(th.size, Image.Resampling.LANCZOS)
-        score = ssim(to_gray_array(small), to_gray_array(th))
+        size = (COMPARE_W, max(8, round(COMPARE_W / ar_main)))
+        prep = lambda im: np.asarray(im.convert("RGB").resize(size, Image.Resampling.BOX)
+                                     .filter(ImageFilter.GaussianBlur(1)), dtype=np.float64)
+        a, b = prep(main), prep(th)
+        score = float(np.mean([ssim(a[..., c], b[..., c], win=4) for c in range(3)]))
+        area = float((np.abs(a - b).max(axis=2) > PIXEL_DIFF).mean())
         fig = ctx.derived_path("thumb_compare.png")
         side_by_side(thumb, main).save(fig)
-        ev = {"ssim": round(score, 3), "aspect_difference": round(aspect_diff, 3), "source": source,
+        ev = {"ssim": round(score, 3), "changed_area": round(area, 3), "aspect_difference": round(aspect_diff, 3), "source": source,
               "threshold_match": MATCH, "threshold_partial": PARTIAL, "figure": str(fig),
               "thumbnail_size": f"{thumb.width}x{thumb.height}"}
         expl = ("Cameras write a small preview when the photo is taken. Many editors change the main "
                 "image but leave the old preview, so a different-looking thumbnail shows the picture "
                 "was altered after capture.")
-        if score < PARTIAL or (aspect_diff > ASPECT_TOL and score < MATCH):
+        if score < PARTIAL or area >= AREA_MANIP or (aspect_diff > ASPECT_TOL and score < MATCH):
             return [Finding(self.id, "Embedded thumbnail shows different content",
                             Status.MANIPULATION_INDICATED, Strength.STRONG,
-                            f"The embedded thumbnail differs from the main image (similarity {score:.2f}).",
+                            f"The embedded thumbnail differs from the main image: about {area:.0%} of the picture "
+                            f"has different content (similarity {score:.2f}).",
                             expl, ev)]
-        if score < MATCH:
+        if score < MATCH or area >= AREA_PARTIAL:
             return [Finding(self.id, "Thumbnail partly differs from main image", Status.SUSPICIOUS,
                             Strength.MODERATE,
                             f"The embedded thumbnail only partly matches the main image (similarity {score:.2f}).",
