@@ -3,7 +3,8 @@ import shutil
 from pathlib import Path
 
 import pytest
-from PIL import Image, ImageDraw
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 
 from tracelens.metadata.exiftool import ExifTool
 
@@ -28,7 +29,11 @@ def make_scene(w=1200, h=900):
     px.rectangle([700, 400, 1100, 800], fill=(30, 140, 60))
     for i in range(0, w, 37):
         px.line([(i, 0), (i + 200, h)], fill=(255, 255, 255), width=2)
-    return im
+    # photographic-like sensor texture (deterministic)
+    rng = np.random.default_rng(1)
+    n = Image.fromarray(((rng.normal(0, 1, (h, w)) * 40) + 128).clip(0, 255).astype("uint8"))
+    n = np.asarray(n.filter(ImageFilter.GaussianBlur(1.2))).astype(float)[..., None] - 128
+    return Image.fromarray((np.asarray(im).astype(float) + n * 0.8).clip(0, 255).astype("uint8"))
 
 
 def _thumb(im, path):
@@ -93,11 +98,13 @@ def corpus(tmp_path_factory, exiftool):
     shutil.copy(cam, gs)
     exiftool.write_for_tests(gs, ["-GPS:GPSTimeStamp=13:40:11"])
     c["gpsshift_jpeg"] = gs
-    # double-compressed: camera q92 decoded & re-saved q75 (fresh, no EXIF)
+    # double-compressed: saved q60, decoded and re-saved q90 (no EXIF)
     dbl = d / "double.jpg"
-    Image.open(cam).save(dbl, "JPEG", quality=75)
+    first = d / "first_q60.jpg"
+    scene.save(first, "JPEG", quality=60)
+    Image.open(first).save(dbl, "JPEG", quality=90)
     c["double_jpeg"] = dbl
     single = d / "single.jpg"
-    scene.save(single, "JPEG", quality=75)
+    scene.save(single, "JPEG", quality=90)
     c["single_jpeg"] = single
     return c
