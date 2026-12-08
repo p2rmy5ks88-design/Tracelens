@@ -88,6 +88,28 @@ def test_disk_for_path_linux():
     assert d is None or d.startswith("/dev/")
 
 
+# Peak resident memory of the current process in MB, per platform (ru_maxrss is KB on Linux, bytes on macOS)
+PEAK_MB_SNIPPET = """
+import sys
+if sys.platform == "win32":
+    import ctypes
+    from ctypes import wintypes
+    class PMC(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                    ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                    ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                    ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                    ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+    c = PMC(); c.cb = ctypes.sizeof(PMC)
+    ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.windll.kernel32.GetCurrentProcess(), ctypes.byref(c), c.cb)
+    print(c.PeakWorkingSetSize // (1024 * 1024))
+else:
+    import resource
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    print(peak // (1024 * 1024) if sys.platform == "darwin" else peak // 1024)
+"""
+
+
 # ---- I1: large images stay within memory and are never "unreadable" because of Pillow's bomb limit
 def test_large_image_memory(tmp_path):
     p = tmp_path / "big.jpg"
@@ -95,10 +117,9 @@ def test_large_image_memory(tmp_path):
             "a=(rng.integers(0,255,(750,1000,3),dtype=np.uint8));"
             "Image.fromarray(a).resize((8000,6000)).save(r'%s', quality=90)" % p)
     subprocess.run([sys.executable, "-c", code], check=True)
-    code = ("import resource,sys; from pathlib import Path; from tracelens.metadata.exiftool import ExifTool;"
+    code = ("import sys; from pathlib import Path; from tracelens.metadata.exiftool import ExifTool;"
             "from tracelens.examine import examine\n"
-            "with ExifTool() as et: r=examine(Path(r'%s'), et, Path(r'%s'))\n"
-            "print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss//1024)" % (p, tmp_path))
+            "with ExifTool() as et: r=examine(Path(r'%s'), et, Path(r'%s'))\n" % (p, tmp_path)) + PEAK_MB_SNIPPET
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
     assert int(out.strip().splitlines()[-1]) < 512, out
 
