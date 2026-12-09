@@ -18,8 +18,8 @@ datas = vendor + [
 ]
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 binaries = collect_dynamic_libs("c2pa") + collect_dynamic_libs("pillow_heif")
-datas += collect_data_files("timezonefinder")
-hidden = collect_submodules("tracelens") + collect_submodules("timezonefinder") + ["pyewf", "pillow_heif"]
+datas += collect_data_files("timezonefinder") + collect_data_files("tzdata")
+hidden = collect_submodules("tracelens") + collect_submodules("timezonefinder") + collect_submodules("tzdata") + ["pyewf", "pillow_heif"]
 excludes = ["tkinter", "PySide6.QtWebEngineCore", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.Qt3DCore",
             "PySide6.QtMultimedia", "PySide6.QtCharts", "PySide6.QtDataVisualization", "matplotlib", "scipy"]
 

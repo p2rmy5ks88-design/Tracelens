@@ -60,18 +60,32 @@ def read_macos_attrs(path: Path) -> dict:
     if sys.platform != "darwin":
         return {}
     out = {}
-    try:
-        names = os.listxattr(path)
-    except OSError:
-        return {}
     for n in MAC_ATTRS:
-        if n in names:
-            try:
-                raw = os.getxattr(path, n)
-                out[n] = plistlib.loads(raw) if raw.startswith(b"bplist") else raw
-            except Exception:
-                continue
+        raw = _mac_getxattr(path, n)
+        if raw is None:
+            continue
+        try:
+            out[n] = plistlib.loads(raw) if raw.startswith(b"bplist") else raw
+        except Exception:
+            out[n] = raw
     return out
+
+
+def _mac_getxattr(path: Path, name: str) -> bytes | None:
+    """Read one extended attribute on macOS via libc (Python's os.getxattr is Linux-only). Read-only."""
+    import ctypes
+    import ctypes.util
+    libc = ctypes.CDLL(ctypes.util.find_library("c") or "libc.dylib", use_errno=True)
+    f = libc.getxattr
+    f.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
+    f.restype = ctypes.c_ssize_t
+    p, n = os.fsencode(str(path)), name.encode()
+    size = f(p, n, None, 0, 0, 0)
+    if size < 0:
+        return None
+    buf = ctypes.create_string_buffer(size)
+    got = f(p, n, buf, size, 0, 0)
+    return buf.raw[:got] if got >= 0 else None
 
 
 def read_zone_identifier(path: Path) -> dict:

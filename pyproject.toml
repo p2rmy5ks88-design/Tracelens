@@ -17,6 +17,7 @@ dependencies = [
   "c2pa-python>=0.6",
   "pillow-heif>=0.18",
   "timezonefinder>=6.5",
+  "tzdata>=2024.1",   # Windows has no system time-zone database for zoneinfo
 ]
 
 [project.optional-dependencies]

@@ -60,8 +60,9 @@ def test_carve_truncated_then_intact(tmp_path, corpus):
     found = carve(s, tmp_path / "o")
     s.close()
     import hashlib
-    assert hashlib.sha256(b).hexdigest() in {f.sha256 for f in found}
-    assert any(f.offset == b_off and f.complete for f in found)
+    diag = [(f.offset, f.length, f.complete, f.sha256[:12]) for f in found]
+    assert hashlib.sha256(b).hexdigest() in {f.sha256 for f in found}, (b_off, len(b), hashlib.sha256(b).hexdigest()[:12], diag)
+    assert any(f.offset == b_off and f.complete for f in found), diag
 
 
 # ---- C3: output folder on the source disk must be refused

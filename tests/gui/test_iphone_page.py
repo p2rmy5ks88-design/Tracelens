@@ -59,7 +59,7 @@ def test_bulk_examine_no_temp_left_and_container_unchanged(qtbot, window, corpus
 
 
 def test_asset_model_pages_lazily(qtbot, tmp_path):
-    import resource
+    from tests.memtools import peak_mb as _peak_mb
     from tracelens.gui.models.asset_model import AssetModel
     from tracelens.extraction.container import open_container
     from tracelens.extraction.locate import find_libraries
@@ -71,14 +71,14 @@ def test_asset_model_pages_lazily(qtbot, tmp_path):
     make_photos_db(db, [{"pk": i + 1, "file": f"IMG_{i:05d}.HEIC"} for i in range(50000)])
     c = open_container(root, None)
     lib = open_library(c, find_libraries(c)[0], tmp_path / "case", ios="17.0")
-    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    before = _peak_mb()
     m = AssetModel()
     m.set_library(lib, {})
     assert m.total == 50000 and m.rowCount() == 500
     while m.canFetchMore():
         m.fetchMore()
     assert m.rowCount() == 50000
-    assert (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) / 1024 < 150
+    assert _peak_mb() - before < 150
 
 
 def test_gui_report_includes_iphone_section(qtbot, window, corpus, tmp_path):
