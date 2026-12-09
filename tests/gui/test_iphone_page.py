@@ -79,3 +79,17 @@ def test_asset_model_pages_lazily(qtbot, tmp_path):
         m.fetchMore()
     assert m.rowCount() == 50000
     assert (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) / 1024 < 150
+
+
+def test_gui_report_includes_iphone_section(qtbot, window, corpus, tmp_path):
+    from docx import Document
+    from tracelens.gui.report_export import write_report
+    from tracelens.report.model import ReportOptions
+    z = build_extraction(tmp_path, corpus["camera_jpeg"].read_bytes())
+    page = _open(qtbot, window, z)
+    with qtbot.waitSignal(page.bulk_done, timeout=120000) as b:
+        page.examine_all_present()
+    out = write_report(b.args[0], tmp_path / "r.docx", ReportOptions(), None,
+                       iphone=window.services.extraction_summary)
+    text = "\n".join(p.text for p in Document(str(out)).paragraphs)
+    assert "iPhone extraction" in text

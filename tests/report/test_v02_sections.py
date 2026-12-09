@@ -68,3 +68,20 @@ def test_cli_find_source(corpus, tmp_path):
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip().splitlines()[1].split()[1] == "camera.jpg"
+
+
+@pytest.mark.parametrize("ext", ["docx", "pdf"])
+def test_iphone_report(corpus, tmp_path, ext):
+    from tests.extraction.iphone_fixture import build_extraction
+    z = build_extraction(tmp_path, corpus["camera_jpeg"].read_bytes(), created=795013391.0 - 3 * 3600, adjusted=True)
+    out = tmp_path / f"ip.{ext}"
+    r = subprocess.run([sys.executable, "-m", "tracelens.cli", "iphone", str(z), "--examine-all", "--report", str(out),
+                        "--case", str(tmp_path / "case")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    t = (_docx(out) if ext == "docx" else _pdf(out)).replace("\n", " ")
+    for s in ("iPhone extraction", "17.5.1", "Photo library", "Syndication", "Not in this extraction",
+              "Possible explanation", "Origin", "device_path", "Capture date differs from the Photos database"):
+        assert s in t, s
+    assert "iLEAPP" in t and "unrecognised value" in t
+    low = t.lower()
+    assert "fake" not in low and "authentic" not in low

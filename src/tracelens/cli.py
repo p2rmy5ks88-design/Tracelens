@@ -239,6 +239,7 @@ def cmd_iphone(a) -> int:
             print(f"  {ref.name} [{ref.kind}]: {lib.message}")
     if not libs:
         print("  No Photos.sqlite library found.")
+    examined = []
     if a.examine_all:
         tmp = work / "tmp_assets"
         key = container_key(src)[:24] if src.is_file() else "folder"
@@ -254,12 +255,27 @@ def cmd_iphone(a) -> int:
                                     origin={"container": str(src), "container_key": key, "member": l.member.path})
                         if case:
                             case.add_result(r)
+                        examined.append(r)
                         n += 1
                         print(f"{r.attention_count:>2}  {l.member.path}")
                     finally:
                         cm.local.unlink(missing_ok=True)
         shutil.rmtree(tmp, ignore_errors=True)
         print(f"\n{n} assets examined")
+    if a.report:
+        from .report.model import ReportOptions, build_report_model
+        from .report.sections import iphone_summary
+        out = Path(a.report)
+        model = build_report_model(examined, ReportOptions(case_number=case.case_number if case else "",
+                                                           examiner=case.examiner if case else ""), audit)
+        model.iphone = iphone_summary(src, c.kind, ios, libs)
+        if out.suffix.lower() == ".docx":
+            from .report.docx import write_docx
+            write_docx(model, out)
+        else:
+            from .report.pdf import write_pdf
+            write_pdf(model, out)
+        print(f"Report written to {out}")
     c.close()
     return 0
 
@@ -303,6 +319,7 @@ def build_parser() -> argparse.ArgumentParser:
     ip.add_argument("--case")
     ip.add_argument("--list", action="store_true", help="list libraries and counts (default)")
     ip.add_argument("--examine-all", action="store_true", help="examine every asset whose file is present")
+    ip.add_argument("--report", help="write a PDF or DOCX report")
     ip.set_defaults(func=cmd_iphone)
     fs = sub.add_parser("find-source", help="find the probable source of an image in a folder")
     fs.add_argument("suspect")

@@ -7,9 +7,10 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 from ..report.model import ReportOptions, build_report_model
 
 
-def write_report(results, out: Path, options: ReportOptions, audit=None, comparisons=None) -> Path:
+def write_report(results, out: Path, options: ReportOptions, audit=None, comparisons=None, iphone=None) -> Path:
     model = build_report_model(results, options, audit)
     model.comparisons = list(comparisons or [])
+    model.iphone = iphone
     if Path(out).suffix.lower() == ".docx":
         from ..report.docx import write_docx
         path = write_docx(model, Path(out))
@@ -40,7 +41,8 @@ def export_with_dialog(parent, services, results, fmt: str, comparisons=None) ->
     if not out.lower().endswith("." + ext):
         out += "." + ext
     try:
-        path = write_report(results, Path(out), opts, services.audit, comparisons)
+        iphone = services.extraction_summary if any(r.item.origin for r in results) else None
+        path = write_report(results, Path(out), opts, services.audit, comparisons, iphone)
     except Exception as e:
         QMessageBox.warning(parent, "Report not saved", f"The report could not be written: {e}")
         return None

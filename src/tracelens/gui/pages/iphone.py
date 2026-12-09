@@ -183,6 +183,8 @@ class IphonePage(QWidget):
         for ref, lib, rep in self.libs:
             self.library_combo.addItem(f"{ref.name} ({ref.kind}) — {lib.status if lib.status != 'ok' else str(lib.count()) + ' assets'}", ref)
         self.library_combo.blockSignals(False)
+        from ...report.sections import iphone_summary
+        self.services.extraction_summary = iphone_summary(res["source"], self.container.kind, self._ios, self.libs)
         self._libs_tab()
         if self.libs:
             self._select_library(0)

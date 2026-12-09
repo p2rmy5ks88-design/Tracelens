@@ -11,7 +11,7 @@ from docx.oxml.ns import qn
 from docx.shared import Mm, Pt, RGBColor
 
 from .model import STATUS_RGB, ReportModel, check_output_path
-from .sections import batch_rows, comparison_content
+from .sections import batch_rows, comparison_content, iphone_rows
 
 
 def _shade(cell, hex_rgb: str) -> None:
@@ -62,6 +62,10 @@ def write_docx(model: ReportModel, out: Path) -> Path:
                  ["Report generated (UTC)", model.generated.strftime("%Y-%m-%d %H:%M:%S")],
                  ["Tools", ", ".join(f"{k} {v}" for k, v in model.tool_versions.items())],
                  ["Items examined", str(len(model.items))]], [50, 124], header=False, size=9)
+    if model.iphone:
+        doc.add_heading("iPhone extraction", 1)
+        _table(doc, iphone_rows(model), [50, 124], header=False, size=9)
+        _table(doc, model.iphone["libraries"], size=8)
     doc.add_heading("Evidence and hashes", 1)
     rows = [["File", "Type / size", "Hashes", "Re-verified"]]
     for e in model.evidence:

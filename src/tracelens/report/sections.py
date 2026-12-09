@@ -33,3 +33,23 @@ def comparison_content(c) -> dict:
         "hashes": [["File", "SHA-256"], ["A", c.hashes.get("a_sha256", "")], ["B", c.hashes.get("b_sha256", "")]],
         "figure": c.heatmap if c.heatmap and Path(c.heatmap).exists() else None,
     }
+
+
+def iphone_summary(source, kind: str, ios: str | None, libs, container_hash: str | None = None) -> dict:
+    """libs: list of (LibraryRef, PhotosLibrary, LinkReport|None)."""
+    rows = [["Library", "Kind", "Status", "Assets", "Files present", "Not in this extraction", "Orphan files",
+             "Code table"]]
+    for ref, lib, rep in libs:
+        c = rep.counts if rep else {}
+        rows.append([ref.name, ref.kind, lib.status if lib.status == "ok" else lib.message,
+                     str(lib.count()) if lib.status == "ok" else "—", str(c.get("present", "—")),
+                     str(c.get("missing", "—")), str(c.get("orphan", "—")),
+                     f"iOS {lib.major} ({lib.version_method})" if lib.major else "—"])
+    return {"source": str(source), "kind": kind, "ios": ios or "not found", "hash": container_hash or "not computed",
+            "libraries": rows}
+
+
+def iphone_rows(model) -> list[list[str]]:
+    ip = model.iphone
+    return [["Extraction", ip["source"]], ["Container type", ip["kind"]], ["iOS version", ip["ios"]],
+            ["Container SHA-256", ip["hash"]]]

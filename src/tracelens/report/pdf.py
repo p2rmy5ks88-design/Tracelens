@@ -14,7 +14,7 @@ from reportlab.platypus import (Image, KeepTogether, PageBreak, Paragraph, Simpl
                                 Table, TableStyle)
 
 from .model import STATUS_RGB, ReportModel, check_output_path
-from .sections import batch_rows, comparison_content
+from .sections import batch_rows, comparison_content, iphone_rows
 
 ACCENT = colors.HexColor("#3B6EF5")
 GRID = colors.HexColor("#D5DAE3")
@@ -78,6 +78,11 @@ def write_pdf(model: ReportModel, out: Path) -> Path:
                   ["Tools", ", ".join(f"{k} {v}" for k, v in model.tool_versions.items())],
                   ["Items examined", str(len(model.items))]], [45 * mm, W - 45 * mm], st, header=False),
           Spacer(1, 8)]
+    if model.iphone:
+        s.append(_p("iPhone extraction", st["h1"]))
+        s.append(_table(iphone_rows(model), [45 * mm, W - 45 * mm], st, header=False))
+        s.append(Spacer(1, 4))
+        s.append(_table(model.iphone["libraries"], [W / 8] * 8, st))
     s.append(_p("Evidence and hashes", st["h1"]))
     rows = [["File", "Type / size", "Hashes", "Re-verified"]]
     for e in model.evidence:

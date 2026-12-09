@@ -22,6 +22,7 @@ class Services(QObject):
         self.case = None
         self.session_results: list = []
         self._tasks: list = []
+        self.extraction_summary: dict | None = None
 
     def start(self) -> None:
         self.exiftool.start()

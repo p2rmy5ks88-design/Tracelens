@@ -52,6 +52,30 @@ METHODOLOGY_TEXT = [
      "regions, but overlays added by apps (text, stickers) do."),
     ("Which image is the copy", "The image that is smaller, more compressed, has software compression tables, lacks "
      "maker notes or GPS, or has a later modify date is reported as the likely copy. This is an indication only."),
+    ("Extraction containers", "ZIP and Cellebrite UFDR packages are read through their central directory, TAR files "
+     "through a one-time index; nothing is extracted except the files examined, each copied into the case and hashed "
+     "while copying and again afterwards. Bulk examination reads each file into a temporary copy that is deleted "
+     "after analysis; such items are identified by container and path, and re-verified against the container."),
+    ("Photos.sqlite", "The photo database and its -wal/-shm journals are copied out of the extraction and only the "
+     "copy is opened, so recent changes held in the journal are included and the evidence is untouched. Coded values "
+     "(import source, saved type, deleted state and others) are translated only where published research documents "
+     "them: the code table is generated from iLEAPP reference queries (MIT licence) based on Scott Koenig's "
+     "Photos.sqlite research. Any other code is shown as 'unrecognised value N'. Supported: iOS 14 and later. "
+     "Validation status: field names follow the iLEAPP references for iOS 14-26; validation against public "
+     "reference extractions is pending unless stated otherwise in the case notes."),
+    ("Linking files to database records", "Inside an extraction a database record is linked to the file at its "
+     "recorded device path (method 'device_path'). For exported media, a link is made only when the file name and "
+     "exact size match exactly one record ('name_size'); otherwise the examiner chooses ('examiner'). The method is "
+     "shown with every linked finding."),
+    ("Timeline explanations", "When timestamps disagree, rule-based hypotheses are evaluated: date edited after "
+     "capture, camera clock or time zone wrong, recorded time zone not matching the location (offline time-zone "
+     "database), stale GPS fix, location added later, and file copied or re-saved. Each lists evidence for and "
+     "against and a strength; none is a conclusion."),
+    ("Origin indicators", "Indicators of how a file arrived are collected from the Photos database, macOS extended "
+     "attributes (quarantine, AirDrop transport and sender), the Windows Zone.Identifier stream, file-name patterns "
+     "and conversion traces. Markers outside the file are usually lost when files are exported through ZIP or "
+     "forensic tools, so their absence is not evidence."),
+    ("HEIC", "HEIC/HEIF images are decoded with libheif (pillow-heif); JPEG-specific checks do not apply to them."),
     ("Limitations", "Absence of indicators does not establish that an image is unaltered. Skilled manipulation "
      "with metadata re-written to match a camera may not be detected by these methods."),
 ]
@@ -120,7 +144,9 @@ def build_report_model(results: list[ExamResult], options: ReportOptions,
     evidence, items = [], []
     for r in results:
         h = r.item.hashes
-        evidence.append({"name": r.item.path.name, "path": str(r.item.path), "size": r.item.size,
+        o = r.item.origin or {}
+        evidence.append({"name": (o.get("member") or r.item.path.name) if o else r.item.path.name,
+                         "path": str(r.item.path), "size": r.item.size,
                          "type": r.item.detected_type.upper(), "md5": h.md5, "sha1": h.sha1,
                          "sha256": h.sha256, "verified": reverify(r)})
         fs = sorted(r.findings, key=lambda f: -f.status.severity)
