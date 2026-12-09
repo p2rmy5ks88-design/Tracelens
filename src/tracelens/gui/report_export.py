@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Shared report export used by the Examine and Reports pages."""
+from pathlib import Path
+
+from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+from ..report.model import ReportOptions, build_report_model
+
+
+def write_report(results, out: Path, options: ReportOptions, audit=None) -> Path:
+    model = build_report_model(results, options, audit)
+    if Path(out).suffix.lower() == ".docx":
+        from ..report.docx import write_docx
+        path = write_docx(model, Path(out))
+    else:
+        from ..report.pdf import write_pdf
+        path = write_pdf(model, Path(out))
+    if audit:
+        audit.write("report_exported", file=str(path), items=len(results))
+    return path
+
+
+def export_with_dialog(parent, services, results, fmt: str) -> Path | None:
+    from .dialogs.report_options import ReportOptionsDialog
+    if not results:
+        QMessageBox.information(parent, "Nothing to export", "Examine at least one file first.")
+        return None
+    dlg = ReportOptionsDialog(parent, services, fmt)
+    if not dlg.exec():
+        return None
+    opts = dlg.options()
+    ext = "pdf" if fmt == "pdf" else "docx"
+    name = f"TraceLens report {opts.case_number or results[0].item.path.stem}.{ext}"
+    out, _ = QFileDialog.getSaveFileName(parent, "Save report", str(Path.home() / name),
+                                         "PDF (*.pdf)" if ext == "pdf" else "Word document (*.docx)")
+    if not out:
+        return None
+    if not out.lower().endswith("." + ext):
+        out += "." + ext
+    try:
+        path = write_report(results, Path(out), opts, services.audit)
+    except Exception as e:
+        QMessageBox.warning(parent, "Report not saved", f"The report could not be written: {e}")
+        return None
+    QMessageBox.information(parent, "Report saved", f"Saved to {path}")
+    return path

@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tracelens"
+version = "0.1.0"
+description = "Forensic image examination and recovery"
+license = "GPL-3.0-or-later"
+requires-python = ">=3.11"
+dependencies = [
+  "pillow>=10",
+  "numpy>=1.26",
+  "PySide6-Essentials>=6.6",
+  "reportlab>=4",
+  "python-docx>=1.1",
+  "c2pa-python>=0.6",
+]
+
+[project.optional-dependencies]
+ewf = ["libewf-python"]
+dev = ["pytest>=8", "pytest-qt>=4", "pypdf>=4"]
+
+[project.scripts]
+tracelens = "tracelens.cli:main"
+
+[project.gui-scripts]
+tracelens-gui = "tracelens.gui.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tracelens = ["checks/data/*.json", "gui/resources/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
