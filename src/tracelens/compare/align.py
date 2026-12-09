@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Find where image B sits inside image A: 90-degree rotations, mirror, scale and crop.
+
+Method: grayscale, coarse search on A downscaled to <= 512 px over 8 orientations of B and a geometric series of
+scales, using FFT normalised cross-correlation (template matching); then refine the best candidate on A at
+<= 1024 px with +-3 % scale steps. No arbitrary-angle rotation or perspective.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from PIL import Image, ImageFilter, ImageOps
+
+COARSE, FINE = 512, 1024
+MIN_CONFIDENCE = 0.5
+SCALE_STEPS = 32
+COARSE_BLUR = 1.5
+
+
+@dataclass
+class Alignment:
+    rotation: int      # B == A.rotate(rotation, expand=True) (counter-clockwise degrees), before mirroring
+    flipped: bool      # B was mirrored horizontally
+    scale: float       # A pixels per B pixel
+    x: int
+    y: int
+    w: int
+    h: int
+    confidence: float
+
+
+def _gray(im: Image.Image, side: int, blur: float = 0) -> tuple[np.ndarray, float]:
+    f = min(1.0, side / max(im.size))
+    g = im.convert("L")
+    if f < 1:
+        g = g.resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.Resampling.BOX)
+    if blur:
+        g = g.filter(ImageFilter.GaussianBlur(blur))
+    return np.asarray(g, dtype=np.float64), f
+
+
+def _ncc(img: np.ndarray, tpl: np.ndarray) -> tuple[float, int, int]:
+    H, W = img.shape
+    h, w = tpl.shape
+    if h > H or w > W or h < 8 or w < 8:
+        return -1.0, 0, 0
+    t = tpl - tpl.mean()
+    tn = np.sqrt((t * t).sum())
+    if tn == 0:
+        return -1.0, 0, 0
+    F = np.fft.rfft2(img)
+    T = np.fft.rfft2(t, s=img.shape)
+    corr = np.fft.irfft2(F * np.conj(T), s=img.shape)[:H - h + 1, :W - w + 1]
+    ii = np.pad(img, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    ii2 = np.pad(img * img, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+    s1 = ii[h:, w:] - ii[:-h, w:] - ii[h:, :-w] + ii[:-h, :-w]
+    s2 = ii2[h:, w:] - ii2[:-h, w:] - ii2[h:, :-w] + ii2[:-h, :-w]
+    var = np.maximum(s2 - s1 * s1 / (h * w), 1e-6)
+    ncc = corr / (np.sqrt(var) * tn)
+    k = int(np.argmax(ncc))
+    y, x = divmod(k, ncc.shape[1])
+    return float(ncc[y, x]), x, y
+
+
+def _variants(b: Image.Image):
+    for flipped in (False, True):
+        base = ImageOps.mirror(b) if flipped else b
+        for rot in (0, 90, 180, 270):
+            # undo B = mirror?(A.rotate(rot)) : first un-mirror, then rotate back
+            yield rot, flipped, base.rotate(-rot, expand=True) if rot else base
+
+
+def _search(a_arr: np.ndarray, b_im: Image.Image, scales, blur: float = 0) -> tuple[float, float, int, int, int, int]:
+    best = (-1.0, 0.0, 0, 0, 0, 0)
+    for s in scales:
+        w, h = max(1, round(b_im.width * s)), max(1, round(b_im.height * s))
+        if w > a_arr.shape[1] or h > a_arr.shape[0] or w < 8 or h < 8:
+            continue
+        tim = b_im.convert("L").resize((w, h), Image.Resampling.BOX)
+        if blur:
+            tim = tim.filter(ImageFilter.GaussianBlur(blur))
+        t = np.asarray(tim, dtype=np.float64)
+        c, x, y = _ncc(a_arr, t)
+        if c > best[0]:
+            best = (c, s, x, y, w, h)
+    return best
+
+
+def align(a: Image.Image, b: Image.Image) -> Alignment | None:
+    a_c, fa = _gray(a, COARSE, COARSE_BLUR)
+    best = None
+    for rot, flipped, bv in _variants(b):
+        smax = min(a_c.shape[1] / bv.width, a_c.shape[0] / bv.height)
+        scales = smax * np.geomspace(0.2, 1.0, SCALE_STEPS)
+        c, s, x, y, w, h = _search(a_c, bv, scales, COARSE_BLUR)
+        if best is None or c > best[0]:
+            best = (c, s, rot, flipped, bv)
+    if best is None or best[0] < MIN_CONFIDENCE * 0.8:
+        return None
+    _, s_coarse, rot, flipped, bv = best
+    a_f, ff = _gray(a, FINE)
+    s0 = s_coarse * ff / fa
+    _, s1, *_ = _search(a_f, bv, s0 * np.linspace(0.93, 1.07, 15), 1.0)
+    c, s, x, y, w, h = _search(a_f, bv, s1 * np.linspace(0.99, 1.01, 9))
+    if c < MIN_CONFIDENCE:
+        return None
+    k = 1 / ff
+    return Alignment(rot, flipped, s * k, round(x * k), round(y * k), round(w * k), round(h * k), round(c, 3))
