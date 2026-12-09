@@ -93,3 +93,24 @@ def test_gui_report_includes_iphone_section(qtbot, window, corpus, tmp_path):
                        iphone=window.services.extraction_summary)
     text = "\n".join(p.text for p in Document(str(out)).paragraphs)
     assert "iPhone extraction" in text
+
+
+def test_find_source_among_library(qtbot, window, corpus, tmp_path):
+    from PIL import Image
+    z = build_extraction(tmp_path, corpus["camera_jpeg"].read_bytes())
+    page = _open(qtbot, window, z)
+    suspect = tmp_path / "posted.jpg"
+    Image.open(corpus["camera_jpeg"]).crop((100, 100, 1000, 800)).save(suspect, quality=70)
+    with qtbot.waitSignal(window.compare_page.sources_ready, timeout=120000) as b:
+        page.find_source_in_library(suspect)
+    best = b.args[0][0]
+    assert best.alignment is not None and best.path.name == "IMG_0001.JPG"
+    assert window.compare_page.source_list.count() >= 1
+
+
+def test_compare_asset_with_file(qtbot, window, corpus, tmp_path):
+    z = build_extraction(tmp_path, corpus["camera_jpeg"].read_bytes())
+    page = _open(qtbot, window, z)
+    with qtbot.waitSignal(window.compare_page.ready, timeout=120000):
+        page.compare_row_with(0, corpus["edited_jpeg"])
+    assert window.compare_page.comparison.tier in ("same_picture", "derived")

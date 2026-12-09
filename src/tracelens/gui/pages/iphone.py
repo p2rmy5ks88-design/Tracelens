@@ -104,7 +104,11 @@ class IphonePage(QWidget):
         self.ex_all.clicked.connect(self.examine_all_present)
         self.hash_btn = QPushButton("Hash extraction")
         self.hash_btn.clicked.connect(self.hash_container)
-        for b in (self.ex_sel, self.ex_all, self.hash_btn):
+        self.cmp_btn = QPushButton("Compare with…")
+        self.cmp_btn.clicked.connect(self._pick_compare)
+        self.src_btn = QPushButton("Find source among this library…")
+        self.src_btn.clicked.connect(self._pick_suspect)
+        for b in (self.ex_sel, self.ex_all, self.cmp_btn, self.src_btn, self.hash_btn):
             tools.addWidget(b)
         tools.addStretch()
         lay.addLayout(tools)
@@ -358,6 +362,87 @@ class IphonePage(QWidget):
         self.status.setText(f"{len(results)} assets examined, {flagged} with findings that need attention. "
                             "Results are in Cases / Reports.")
         self.bulk_done.emit(results)
+
+    def _extract_for_view(self, member) -> Path:
+        return copy_out(self.container, member, self.services.workdir / "extracted", self.services.audit).local
+
+    def _pick_compare(self):
+        rows = [i.row() for i in self.table.selectionModel().selectedRows()]
+        if not rows:
+            QMessageBox.information(self, "Select an asset", "Select the asset to compare first.")
+            return
+        from ..widgets.drop_zone import FILTER
+        p, _ = QFileDialog.getOpenFileName(self, "Compare with image", "", FILTER)
+        if p:
+            self.compare_row_with(rows[0], Path(p))
+
+    def compare_row_with(self, row: int, other: Path):
+        link = self._links.get(self.model.pk_at(row))
+        if not link or link.member is None:
+            QMessageBox.information(self, "File not available", "This asset's file is not in this extraction.")
+            return
+        self.window.open_compare(self._extract_for_view(link.member), Path(other))
+
+    def _pick_suspect(self):
+        from ..widgets.drop_zone import FILTER
+        p, _ = QFileDialog.getOpenFileName(self, "Image whose source you want to find", "", FILTER)
+        if p:
+            self.find_source_in_library(Path(p))
+
+    def find_source_in_library(self, suspect: Path):
+        """Hash every present image of the library from temporary copies; keep copies only of the best matches."""
+        if not self.link_report:
+            return
+        links = [l for l in self.link_report.links if l.status == "present" and l.member is not None
+                 and Path(l.member.path).suffix.lower() in (".jpg", ".jpeg", ".heic", ".heif", ".png", ".tif", ".tiff",
+                                                            ".dng", ".webp", ".avif")]
+        c, s = self.container, self.services
+        tmp = s.workdir / "tmp_source_search"
+        keep = s.workdir / "extracted"
+
+        def job(progress, cancel):
+            from ...compare.find_source import find_source
+            from ...compare.phash import hamming, image_hashes
+            tmp.mkdir(parents=True, exist_ok=True)
+            sd, sp = image_hashes(Path(suspect))
+            scored = []
+            for i, l in enumerate(links):
+                if cancel.is_set():
+                    break
+                cm = copy_out(c, l.member, tmp)
+                try:
+                    d, ph = image_hashes(cm.local)
+                    scored.append((hamming(sd, d) + hamming(sp, ph), l))
+                except Exception:
+                    pass
+                finally:
+                    cm.local.unlink(missing_ok=True)
+                progress(i + 1, len(links), len(scored))
+            scored.sort(key=lambda t: t[0])
+            top = [copy_out(c, l.member, keep, s.audit).local for _, l in scored[:20]]
+            import shutil as _sh
+            _sh.rmtree(tmp, ignore_errors=True)
+            return find_source(Path(suspect), top)
+
+        self.bar.setVisible(True)
+        self.bar.setRange(0, max(1, len(links)))
+        t = Task(job, with_progress=True)
+        t.signals.progress.connect(lambda a, b, n: (self.bar.setValue(int(a)),
+                                                     self.status.setText(f"Searching {int(a)} of {int(b)} images…")))
+        t.signals.finished.connect(self._sources_found)
+        t.signals.failed.connect(self._failed)
+        self._stask = t
+        self._suspect = Path(suspect)
+        s.run(t)
+
+    def _sources_found(self, matches):
+        self.bar.setVisible(False)
+        self.status.setText(f"Searched the library for the source of {self._suspect.name}; see Compare.")
+        cp = self.window.compare_page
+        cp._suspect = self._suspect
+        cp.source_panel.setVisible(True)
+        self.window.show_page("Compare")
+        cp._sources(matches)
 
     def hash_container(self):
         if not self.container or not Path(self.container.source).is_file():
