@@ -25,13 +25,15 @@ gui = Analysis([str(ROOT / "packaging" / "launch_gui.py")], pathex=[str(SRC)], d
                hiddenimports=hidden, excludes=excludes)
 cli = Analysis([str(ROOT / "packaging" / "launch_cli.py")], pathex=[str(SRC)], datas=[], binaries=[],
                hiddenimports=hidden, excludes=excludes + ["PySide6"])
-MERGE((gui, "TraceLens", "TraceLens"), (cli, "tracelens", "tracelens"))
+MERGE((gui, "TraceLens", "TraceLens"), (cli, "tracelens-cli", "tracelens-cli"))
 
 gui_pyz = PYZ(gui.pure)
 cli_pyz = PYZ(cli.pure)
 gui_exe = EXE(gui_pyz, gui.scripts, [], exclude_binaries=True, name="TraceLens", console=False,
               icon=None, argv_emulation=is_mac)
-cli_exe = EXE(cli_pyz, cli.scripts, [], exclude_binaries=True, name="tracelens", console=True)
+# The CLI name must differ from "TraceLens" by more than letter case: Windows and macOS file systems
+# are case-insensitive, so "tracelens" would overwrite the desktop app.
+cli_exe = EXE(cli_pyz, cli.scripts, [], exclude_binaries=True, name="tracelens-cli", console=True)
 coll = COLLECT(gui_exe, gui.binaries, gui.datas, cli_exe, cli.binaries, cli.datas, name="TraceLens")
 if is_mac:
     app = BUNDLE(coll, name="TraceLens.app", bundle_identifier="org.tracelens.app",

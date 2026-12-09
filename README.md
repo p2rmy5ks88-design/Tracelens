@@ -32,7 +32,7 @@ Every finding has a status (consistent, note, suspicious, manipulation indicated
 
 Download the build for your system from the GitHub Releases page and unzip it.
 
-- **Windows:** run `TraceLens\TraceLens.exe`. Windows SmartScreen may warn about an unrecognised app the
+- **Windows:** run `TraceLens\TraceLens.exe` (the command-line tool is `tracelens-cli.exe` in the same folder). Windows SmartScreen may warn about an unrecognised app the
   first time. Choose *More info → Run anyway*.
 - **macOS:** move `TraceLens.app` to Applications. The first time, right-click it and choose *Open*, because
   the app is not notarised.

@@ -56,15 +56,19 @@ jobs:
         shell: pwsh
         run: |
           python -c "from PIL import Image; Image.new('RGB',(64,48),'red').save('smoke.jpg')"
-          dist\TraceLens\tracelens.exe examine smoke.jpg
+          if (-not (Test-Path dist\TraceLens\TraceLens.exe)) { Write-Error "desktop app missing"; exit 1 }
+          $sub = [BitConverter]::ToUInt16([IO.File]::ReadAllBytes("dist\TraceLens\TraceLens.exe"), [BitConverter]::ToInt32([IO.File]::ReadAllBytes("dist\TraceLens\TraceLens.exe"), 0x3c) + 92)
+          if ($sub -ne 2) { Write-Error "TraceLens.exe is not the desktop (GUI) app"; exit 1 }
+          dist\TraceLens\tracelens-cli.exe examine smoke.jpg
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Smoke test (macOS / Linux)
         if: runner.os != 'Windows'
         run: |
           python -c "from PIL import Image; Image.new('RGB',(64,48),'red').save('smoke.jpg')"
-          if [ -d dist/TraceLens.app ]; then dist/TraceLens.app/Contents/MacOS/tracelens examine smoke.jpg; \
-          else dist/TraceLens/tracelens examine smoke.jpg; fi
+          if [ -d dist/TraceLens.app ]; then D=dist/TraceLens.app/Contents/MacOS; else D=dist/TraceLens; fi
+          test -x "$D/TraceLens" && test -x "$D/tracelens-cli"
+          "$D/tracelens-cli" examine smoke.jpg
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
