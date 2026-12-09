@@ -15,6 +15,8 @@ dependencies = [
   "reportlab>=4",
   "python-docx>=1.1",
   "c2pa-python>=0.6",
+  "pillow-heif>=0.18",
+  "timezonefinder>=6.5",
 ]
 
 [project.optional-dependencies]

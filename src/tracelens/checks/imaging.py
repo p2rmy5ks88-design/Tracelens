@@ -8,6 +8,10 @@ import io
 import numpy as np
 from PIL import Image
 
+from ..imaging_formats import register as _register_formats
+
+_register_formats()
+
 MAX_WORK_PIXELS = 24_000_000      # images above this are decoded at reduced scale for whole-image checks
 PIXEL_LIMIT = 1_000_000_000       # evidence files are trusted to be images; refuse only absurd sizes
 

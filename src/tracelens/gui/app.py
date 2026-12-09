@@ -5,9 +5,11 @@ import sys
 from PySide6.QtWidgets import QApplication
 
 from . import theme
+from ..imaging_formats import register as register_formats
 
 
 def main() -> int:
+    register_formats()
     app = QApplication(sys.argv)
     app.setApplicationName("TraceLens")
     app.setOrganizationName("TraceLens")
