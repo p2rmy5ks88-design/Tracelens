@@ -41,6 +41,17 @@ METHODOLOGY_TEXT = [
      "visual aid only and is never used as a finding of manipulation."),
     ("Content Credentials", "C2PA manifests are validated with the c2pa library. A failed hash or signature "
      "indicates a change after signing; an untrusted certificate alone does not."),
+    ("Perceptual hash", "Each image is reduced to two 64-bit fingerprints (difference hash and DCT-based hash). Small "
+     "Hamming distances mean visually similar pictures. Fingerprints are used only to rank candidates; every "
+     "candidate is then confirmed by alignment."),
+    ("Alignment", "Image B is located inside image A by normalised cross-correlation over 90-degree rotations, "
+     "mirroring, scale and position; a block-wise median correlation also detects the same framing when part of the "
+     "picture was edited. Arbitrary-angle rotation and perspective changes are not handled."),
+    ("Difference map", "After alignment, the per-pixel colour difference is blurred and thresholded; connected areas "
+     "larger than 0.05 % of the picture are reported as changed regions. Re-compression alone does not produce "
+     "regions, but overlays added by apps (text, stickers) do."),
+    ("Which image is the copy", "The image that is smaller, more compressed, has software compression tables, lacks "
+     "maker notes or GPS, or has a later modify date is reported as the likely copy. This is an indication only."),
     ("Limitations", "Absence of indicators does not establish that an image is unaltered. Skilled manipulation "
      "with metadata re-written to match a camera may not be detected by these methods."),
 ]
@@ -79,6 +90,8 @@ class ReportModel:
     audit: list[dict[str, Any]] = field(default_factory=list)
     methodology: list[tuple[str, str]] = field(default_factory=lambda: list(METHODOLOGY_TEXT))
     evidence_paths: list[Path] = field(default_factory=list)
+    comparisons: list = field(default_factory=list)
+    iphone: dict | None = None
 
 
 def _first(findings: list[Finding], check: str, key: str):
@@ -112,7 +125,7 @@ def build_report_model(results: list[ExamResult], options: ReportOptions,
                          "sha256": h.sha256, "verified": reverify(r)})
         fs = sorted(r.findings, key=lambda f: -f.status.severity)
         lat, lon = _first(fs, "gps", "lat"), _first(fs, "gps", "lon")
-        summary = {"attention": r.attention_count, "device": _device(fs),
+        summary = {"attention": r.attention_count, "device": _device(fs), "type": r.item.detected_type.upper(),
                    "original_time": _first(fs, "timestamps", "original") or "Not recorded",
                    "location": f"{lat:.6f}, {lon:.6f}" if lat is not None else "Not recorded"}
         figs = []

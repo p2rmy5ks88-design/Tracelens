@@ -164,15 +164,48 @@ def cmd_report(a) -> int:
 
 def cmd_compare(a) -> int:
     from .compare import compare_metadata
+    from .compare.relate import TIER_TEXT, compare_images
     from .metadata.exiftool import ExifTool
     from .metadata.meta import Metadata
+    import tempfile as _tf
+    work = Path(_tf.mkdtemp(prefix="tracelens_cmp_"))
     with ExifTool() as et:
         ma, mb = Metadata(et.read(Path(a.a))), Metadata(et.read(Path(a.b)))
+        c = compare_images(Path(a.a), Path(a.b), et, work)
+    print(TIER_TEXT[c.tier])
+    for f in c.findings:
+        print(f"[{f.status.value}] {f.title}: {f.summary}")
     diffs = compare_metadata(ma, mb)
-    print(f"{'Tag':<45} {Path(a.a).name:<35} {Path(a.b).name}")
+    print(f"\n{'Tag':<45} {Path(a.a).name:<35} {Path(a.b).name}")
     for k, x, y in diffs:
         print(f"{k:<45} {str(x if x is not None else '—')[:35]:<35} {str(y if y is not None else '—')[:60]}")
-    print(f"\n{len(diffs)} differences")
+    print(f"\n{len(diffs)} metadata differences")
+    if a.report:
+        from .report.model import ReportOptions, build_report_model
+        out = Path(a.report)
+        _safe_output(out, [a.a, a.b])
+        model = build_report_model([], ReportOptions(), None)
+        model.comparisons = [c]
+        if out.suffix.lower() == ".docx":
+            from .report.docx import write_docx
+            write_docx(model, out)
+        else:
+            from .report.pdf import write_pdf
+            write_pdf(model, out)
+        print(f"Report written to {out}")
+    return 0
+
+
+def cmd_find_source(a) -> int:
+    from .batch import expand_inputs
+    from .compare.find_source import find_source
+    pool = [p for p in expand_inputs([Path(a.pool)]) if p.resolve() != Path(a.suspect).resolve()]
+    res = find_source(Path(a.suspect), pool, top=a.top)
+    print(f"{'#':>2} {'File':<40} {'Score':>6} {'Hash distance':>14}  Alignment")
+    for i, m in enumerate(res, 1):
+        al = (f"x={m.alignment.x} y={m.alignment.y} {m.alignment.w}x{m.alignment.h} conf {m.alignment.confidence:.2f}"
+              if m.alignment else "not aligned")
+        print(f"{i:>2} {m.path.name:<40} {m.score:>6.2f} {m.distance:>14}  {al}")
     return 0
 
 
@@ -205,10 +238,16 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--examiner")
     rp.add_argument("--case-number")
     rp.set_defaults(func=cmd_report)
-    c = sub.add_parser("compare", help="compare metadata of two files")
+    c = sub.add_parser("compare", help="compare two images (pictures and metadata)")
     c.add_argument("a")
     c.add_argument("b")
+    c.add_argument("--report", help="write a PDF or DOCX report of the comparison")
     c.set_defaults(func=cmd_compare)
+    fs = sub.add_parser("find-source", help="find the probable source of an image in a folder")
+    fs.add_argument("suspect")
+    fs.add_argument("pool")
+    fs.add_argument("--top", type=int, default=20)
+    fs.set_defaults(func=cmd_find_source)
     return p
 
 

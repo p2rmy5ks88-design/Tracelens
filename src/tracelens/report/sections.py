@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Format-independent content for the 0.2 report sections (used by both the PDF and DOCX writers)."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from ..compare.relate import TIER_TEXT
+
+
+def batch_rows(model) -> list[list[str]]:
+    rows = [["File", "Type", "Device", "Original time", "Needs attention", "Strongest finding"]]
+    for it in model.items:
+        worst = it.findings[0] if it.findings else None  # items' findings are sorted by severity
+        rows.append([it.name, it.summary.get("type", ""), it.summary["device"], it.summary["original_time"],
+                     str(it.summary["attention"]),
+                     worst.title if worst is not None and worst.status.severity >= 1 else "—"])
+    return rows
+
+
+def comparison_content(c) -> dict:
+    al = c.alignment
+    align_text = (f"B matches A's region x={al.x}, y={al.y}, {al.w}×{al.h} px; scale {al.scale:.3f}; rotation "
+                  f"{al.rotation}°; mirrored {'yes' if al.flipped else 'no'}; confidence {al.confidence:.2f}."
+                  if al else "No alignment found.")
+    return {
+        "title": f"Comparison — {Path(c.a).name} (A) and {Path(c.b).name} (B)",
+        "tier": TIER_TEXT[c.tier],
+        "findings": [[f.status.label, f.strength.value.title(), f.title, f.summary] for f in c.findings],
+        "alignment": align_text,
+        "regions": [["Region", "x", "y", "Width", "Height", "Share"]] +
+                   [[str(i + 1), str(r.x), str(r.y), str(r.w), str(r.h), f"{r.share:.1%}"]
+                    for i, r in enumerate(c.regions)],
+        "hashes": [["File", "SHA-256"], ["A", c.hashes.get("a_sha256", "")], ["B", c.hashes.get("b_sha256", "")]],
+        "figure": c.heatmap if c.heatmap and Path(c.heatmap).exists() else None,
+    }
