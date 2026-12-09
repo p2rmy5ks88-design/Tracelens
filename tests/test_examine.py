@@ -35,3 +35,12 @@ def test_audit_written(exiftool, corpus, tmp_path):
     acts = [e["action"] for e in log.entries()]
     assert acts == ["intake", "examined"]
     assert log.entries()[1]["sha256"] == r.item.hashes.sha256
+
+
+def test_no_check_crashes_on_corpus(exiftool, corpus, tmp_path):
+    """A check that raises is reported as 'Check could not complete' — that must never happen on normal files."""
+    for key in ("camera_jpeg", "edited_jpeg", "stripped_jpeg", "png_file", "double_jpeg", "single_jpeg",
+                "appended_jpeg", "gpsshift_jpeg", "unicode_jpeg"):
+        r = examine(corpus[key], exiftool, tmp_path)
+        bad = [f.title for f in r.findings if f.title.startswith("Check could not complete")]
+        assert not bad, (key, bad)
