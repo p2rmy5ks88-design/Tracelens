@@ -12,8 +12,7 @@ from pathlib import Path
 from . import __version__
 from .core.models import Status
 
-IMAGE_EXT = {".jpg", ".jpeg", ".jpe", ".png", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".heif",
-             ".avif", ".dng", ".cr2", ".cr3", ".nef", ".arw", ".orf", ".rw2", ".raf", ".mp4", ".mov"}
+from .batch import IMAGE_EXT  # noqa: E402  (re-exported for older imports)
 
 
 def _print_result(r) -> None:
@@ -80,30 +79,28 @@ def cmd_examine(a) -> int:
 
 
 def cmd_batch(a) -> int:
-    from .examine import examine
+    from .batch import expand_inputs, run_batch
     from .metadata.exiftool import ExifTool
     folder = Path(a.folder)
     if not folder.is_dir():
         print(f"error: {folder} is not a folder", file=sys.stderr)
         return 1
     case = _open_case(a.case)
-    files = sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXT)
-    rows = []
-    with ExifTool() as et:
-        for p in files:
-            try:
-                r = examine(p, et, _workdir(case), audit=case.audit if case else None)
-            except Exception as e:  # record the failure and continue with the next file
-                rows.append([str(p), "", "", "ERROR", f"{type(e).__name__}: {e}"])
-                print(f"    ERROR {p}: {e}")
-                continue
-            if case:
-                case.add_result(r)
-            worst = max(r.findings, key=lambda f: f.status.severity)
-            rows.append([str(p), r.item.hashes.sha256, r.attention_count, worst.status.value, worst.title])
-            print(f"{r.attention_count:>2}  {worst.status.value:<24} {p}")
+    files = expand_inputs([folder])
     if a.csv:
         _safe_output(Path(a.csv), files)
+    rows = []
+    with ExifTool() as et:
+        for row in run_batch(files, et, _workdir(case), case=case):
+            if row.result is None:
+                rows.append([str(row.path), "", "", "ERROR", row.error])
+                print(f"    ERROR {row.path}: {row.error}")
+                continue
+            r = row.result
+            worst = max(r.findings, key=lambda f: f.status.severity)
+            rows.append([str(row.path), r.item.hashes.sha256, r.attention_count, worst.status.value, worst.title])
+            print(f"{r.attention_count:>2}  {worst.status.value:<24} {row.path}")
+    if a.csv:
         with open(a.csv, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["file", "sha256", "attention", "worst_status", "worst_finding"])

@@ -200,7 +200,7 @@ def test_quicktime_dates_are_utc(tmp_path):
 
 # ---- I7: one bad file does not abort a batch
 def test_cli_batch_continues(monkeypatch, corpus, tmp_path):
-    import tracelens.examine as ex
+    import tracelens.batch as ex  # the CLI batch runs through tracelens.batch since 0.2
     from tracelens import cli
     real = ex.examine
 
