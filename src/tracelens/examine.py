@@ -26,6 +26,13 @@ def examine(path: Path, exiftool: ExifTool, workdir: Path, audit: AuditLog | Non
     raw.pop("SourceFile", None)
     ctx = CheckContext(item, Metadata(raw), exiftool, Path(workdir), asset=asset, link_method=link_method)
     findings = run_checks(ctx, check_ids)
+    if check_ids is None:
+        from .analysis.time_explain import as_findings, explain
+        try:
+            fs_times = {"File system modified": item.mtime}
+            findings += as_findings(explain(ctx.meta, findings, asset=asset, fs_times=fs_times))
+        except Exception:  # explanations are an aid; never break an examination
+            pass
     derived = {f.check_id: Path(f.evidence["figure"]) for f in findings if f.evidence.get("figure")}
     result = ExamResult(item, raw, findings, derived,
                         {"TraceLens": __version__, "ExifTool": exiftool.version})

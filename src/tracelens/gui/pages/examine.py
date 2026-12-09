@@ -250,6 +250,13 @@ class ExaminePage(QWidget):
         sc, self._rows = self._rows_widget(fs, expand_first=True)
         self.overview.layout().addWidget(sc)
         tl = next((f.evidence.get("timeline") for f in fs if f.check_id == "timestamps"), None) or []
+        expl = [f for f in fs if f.check_id == "time_explain"]
+        if expl:
+            self.timeline.layout().addWidget(label("Possible explanations", "h2"))
+            self.timeline.layout().addWidget(label("Ranked by the strength of the evidence. Each lists what supports "
+                                                   "it and what speaks against it.", "muted"))
+            for i, f in enumerate(expl):
+                self.timeline.layout().addWidget(FindingRow(f, expanded=i == 0))
         if tl:
             self.timeline.layout().addWidget(simple_table(["Source", "Tag", "Date and time"],
                                                           [[x["source"], x["tag"], x["value_iso"]] for x in tl]))
