@@ -103,10 +103,14 @@ if sys.platform == "win32":
     c = PMC(); c.cb = ctypes.sizeof(PMC)
     ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.windll.kernel32.GetCurrentProcess(), ctypes.byref(c), c.cb)
     print(c.PeakWorkingSetSize // (1024 * 1024))
+elif sys.platform.startswith("linux"):
+    # VmHWM is this process's own peak; ru_maxrss would include the forking parent's peak (kept across exec)
+    for line in open("/proc/self/status"):
+        if line.startswith("VmHWM:"):
+            print(int(line.split()[1]) // 1024)
 else:
     import resource
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    print(peak // (1024 * 1024) if sys.platform == "darwin" else peak // 1024)
+    print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // (1024 * 1024))
 """
 
 

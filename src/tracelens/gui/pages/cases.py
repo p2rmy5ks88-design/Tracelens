@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFi
                                QWidget)
 
 from ...core.case import Case
-from ..dialogs.compare import CompareDialog
 from ..widgets.common import label
 
 
@@ -174,4 +173,4 @@ class CasesPage(QWidget):
         if len(sel) != 2:
             QMessageBox.information(self, "Select two files", "Select exactly two files to compare (Ctrl/Cmd-click).")
             return
-        CompareDialog(self, self.services, sel[0].item.path, sel[1].item.path).exec()
+        self.window.open_compare(sel[0].item.path, sel[1].item.path)

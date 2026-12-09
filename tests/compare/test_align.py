@@ -41,3 +41,11 @@ def test_speed_12mp():
     t = time.time()
     assert align(a, b) is not None
     assert time.time() - t < 10
+
+
+def test_heavy_local_edit_still_aligns(corpus):
+    """The corpus 'edited' image has a quarter of the picture painted over; it must still align as the same frame."""
+    a = Image.open(corpus["camera_jpeg"]).convert("RGB")
+    b = Image.open(corpus["edited_jpeg"]).convert("RGB")
+    r = align(a, b)
+    assert r and (r.rotation, r.flipped) == (0, False) and abs(r.x) <= 2 and abs(r.w - a.width) <= 12

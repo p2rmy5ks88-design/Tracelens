@@ -16,6 +16,7 @@ COARSE, FINE = 512, 1024
 MIN_CONFIDENCE = 0.5
 SCALE_STEPS = 32
 COARSE_BLUR = 1.5
+ROBUST_MIN = 0.6  # median block correlation needed for the same-framing fast path
 
 
 @dataclass
@@ -87,7 +88,42 @@ def _search(a_arr: np.ndarray, b_im: Image.Image, scales, blur: float = 0) -> tu
     return best
 
 
+def _block_median_ncc(x: np.ndarray, y: np.ndarray, grid: int = 6) -> float:
+    """Median of per-block correlations: robust to a local edit that dominates a global correlation."""
+    H, W = x.shape
+    vals = []
+    for i in range(grid):
+        for j in range(grid):
+            sl = (slice(i * H // grid, (i + 1) * H // grid), slice(j * W // grid, (j + 1) * W // grid))
+            p, q = x[sl] - x[sl].mean(), y[sl] - y[sl].mean()
+            d = np.sqrt((p * p).sum() * (q * q).sum())
+            if d > 0:
+                vals.append((p * q).sum() / d)
+    return float(np.median(vals)) if vals else -1.0
+
+
+def _same_framing(a: Image.Image, b: Image.Image) -> Alignment | None:
+    """Fast path: B shows the whole of A (any 90-degree rotation / mirror), possibly with local edits."""
+    a_g, _ = _gray(a, FINE // 2)
+    best = None
+    for rot, flipped, bv in _variants(b):
+        if abs(bv.width / bv.height - a.width / a.height) > 0.02 * a.width / a.height:
+            continue
+        b_g = np.asarray(bv.convert("L").resize((a_g.shape[1], a_g.shape[0]), Image.Resampling.BOX),
+                         dtype=np.float64)
+        c = _block_median_ncc(a_g, b_g)
+        if best is None or c > best[0]:
+            best = (c, rot, flipped, bv)
+    if best is None or best[0] < ROBUST_MIN:
+        return None
+    c, rot, flipped, bv = best
+    return Alignment(rot, flipped, a.width / bv.width, 0, 0, a.width, a.height, round(c, 3))
+
+
 def align(a: Image.Image, b: Image.Image) -> Alignment | None:
+    quick = _same_framing(a, b)
+    if quick is not None:
+        return quick
     a_c, fa = _gray(a, COARSE, COARSE_BLUR)
     best = None
     for rot, flipped, bv in _variants(b):

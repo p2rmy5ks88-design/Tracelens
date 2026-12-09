@@ -58,6 +58,10 @@ class MainWindow(QMainWindow):
         self.services.case_changed.connect(
             lambda c: self.case_label.setText(f"Case {c.case_number or c.folder.name}" if c else "No case open"))
         self.group.button(0).setChecked(True)
+        if hasattr(self, "compare_page"):
+            bv = self.examine_page.batch_view
+            bv.compare_requested.connect(self.open_compare)
+            bv.find_source_requested.connect(self.open_find_source)
         h.addWidget(side)
         h.addWidget(self.stack, 1)
         self.setCentralWidget(root)
@@ -65,18 +69,28 @@ class MainWindow(QMainWindow):
 
     def _extra_pages(self):
         try:
+            from .pages.compare_page import ComparePage
             from .pages.recover import RecoverPage
             from .pages.cases import CasesPage
             from .pages.reports import ReportsPage
             from .pages.settings import SettingsPage
         except ImportError:
             return
+        self.compare_page = ComparePage(self.services, self)
         self.recover_page = RecoverPage(self.services, self)
         self.cases_page = CasesPage(self.services, self)
         self.reports_page = ReportsPage(self.services, self)
         self.settings_page = SettingsPage(self.services, self)
-        self.pages.update({"Recover": self.recover_page, "Cases": self.cases_page,
+        self.pages.update({"Compare": self.compare_page, "Recover": self.recover_page, "Cases": self.cases_page,
                            "Reports": self.reports_page, "Settings": self.settings_page})
+
+    def open_compare(self, a, b):
+        self.show_page("Compare")
+        self.compare_page.compare(a, b)
+
+    def open_find_source(self, suspect, pool):
+        self.show_page("Compare")
+        self.compare_page.find_source(suspect, pool)
 
     def show_page(self, name: str):
         i = list(self.pages).index(name)
