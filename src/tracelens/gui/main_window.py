@@ -70,6 +70,7 @@ class MainWindow(QMainWindow):
     def _extra_pages(self):
         try:
             from .pages.compare_page import ComparePage
+            from .pages.iphone import IphonePage
             from .pages.recover import RecoverPage
             from .pages.cases import CasesPage
             from .pages.reports import ReportsPage
@@ -78,10 +79,11 @@ class MainWindow(QMainWindow):
             return
         self.compare_page = ComparePage(self.services, self)
         self.recover_page = RecoverPage(self.services, self)
+        self.iphone_page = IphonePage(self.services, self)
         self.cases_page = CasesPage(self.services, self)
         self.reports_page = ReportsPage(self.services, self)
         self.settings_page = SettingsPage(self.services, self)
-        self.pages.update({"Compare": self.compare_page, "Recover": self.recover_page, "Cases": self.cases_page,
+        self.pages.update({"Compare": self.compare_page, "Recover": self.recover_page, "iPhone": self.iphone_page, "Cases": self.cases_page,
                            "Reports": self.reports_page, "Settings": self.settings_page})
 
     def open_compare(self, a, b):

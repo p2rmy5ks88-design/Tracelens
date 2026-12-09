@@ -24,7 +24,7 @@ def examine(path: Path, exiftool: ExifTool, workdir: Path, audit: AuditLog | Non
                     sha1=item.hashes.sha1, sha256=item.hashes.sha256)
     raw = exiftool.read(item.path)
     raw.pop("SourceFile", None)
-    ctx = CheckContext(item, Metadata(raw), exiftool, Path(workdir))
+    ctx = CheckContext(item, Metadata(raw), exiftool, Path(workdir), asset=asset, link_method=link_method)
     findings = run_checks(ctx, check_ids)
     derived = {f.check_id: Path(f.evidence["figure"]) for f in findings if f.evidence.get("figure")}
     result = ExamResult(item, raw, findings, derived,

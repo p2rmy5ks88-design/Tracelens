@@ -41,8 +41,8 @@ def _load_preview(path: Path) -> QImage | None:
         return None
 
 
-def _run_exam(services, path: Path):
-    r = examine(path, services.exiftool, services.workdir, audit=services.audit)
+def _run_exam(services, path: Path, **kw):
+    r = examine(path, services.exiftool, services.workdir, audit=services.audit, **kw)
     return _payload_for(services, r)
 
 
@@ -185,12 +185,13 @@ class ExaminePage(QWidget):
         self._task = t
         self.services.run(t)
 
-    def examine_path(self, path: Path):
+    def examine_path(self, path: Path, **kw):
+        """kw: asset, link_method, origin (when the file comes from an iPhone extraction)."""
         self._from_batch = False
         self.busy_label.setText(f"Examining {Path(path).name}…  hashing, reading metadata, running checks")
         self.stack.setCurrentIndex(1)
         self.busy.emit(True)
-        t = Task(_run_exam, self.services, Path(path))
+        t = Task(_run_exam, self.services, Path(path), **kw)
         t.signals.finished.connect(self._done)
         t.signals.failed.connect(self._failed)
         self._task = t

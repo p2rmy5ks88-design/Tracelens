@@ -1,0 +1,81 @@
+import os
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import hashlib
+import pytest
+from tests.extraction.iphone_fixture import build_extraction
+
+
+@pytest.fixture
+def window(qtbot, tmp_path):
+    from tracelens.gui.main_window import MainWindow
+    w = MainWindow(workdir=tmp_path / "s")
+    qtbot.addWidget(w)
+    yield w
+    w.shutdown()
+
+
+def _open(qtbot, window, path):
+    page = window.iphone_page
+    with qtbot.waitSignal(page.opened, timeout=60000):
+        page.open_source(path)
+    return page
+
+
+def test_iphone_page_in_sidebar(window):
+    assert "iPhone" in window.pages and list(window.pages).index("iPhone") == list(window.pages).index("Recover") + 1
+
+
+def test_open_lists_libraries_and_counts(qtbot, window, corpus, tmp_path):
+    z = build_extraction(tmp_path, corpus["camera_jpeg"].read_bytes())
+    page = _open(qtbot, window, z)
+    kinds = [page.library_combo.itemData(i).kind for i in range(page.library_combo.count())]
+    assert kinds == ["main", "syndication"]
+    assert page.model.total == 3 and page.model.rowCount() == 3
+    assert "iOS 17.5.1" in page.status.text()
+    assert page.link_report.counts == {"present": 1, "missing": 2, "orphan": 1}
+
+
+def test_examine_selected_sets_origin(qtbot, window, corpus, tmp_path):
+    z = build_extraction(tmp_path, corpus["camera_jpeg"].read_bytes())
+    page = _open(qtbot, window, z)
+    with qtbot.waitSignal(window.examine_page.result_ready, timeout=60000):
+        page.examine_rows([0])
+    r = window.examine_page.result
+    assert r.item.origin["member"].endswith("DCIM/100APPLE/IMG_0001.JPG")
+    assert r.finding("photos_db")
+
+
+def test_bulk_examine_no_temp_left_and_container_unchanged(qtbot, window, corpus, tmp_path):
+    from tracelens.examine import reverify
+    z = build_extraction(tmp_path, corpus["camera_jpeg"].read_bytes())
+    before = hashlib.sha256(z.read_bytes()).hexdigest()
+    page = _open(qtbot, window, z)
+    with qtbot.waitSignal(page.bulk_done, timeout=120000) as blocker:
+        page.examine_all_present()
+    results = blocker.args[0]
+    assert len(results) == 1 and reverify(results[0])
+    assert not any(page.temp_dir.iterdir()) if page.temp_dir.exists() else True
+    assert hashlib.sha256(z.read_bytes()).hexdigest() == before
+
+
+def test_asset_model_pages_lazily(qtbot, tmp_path):
+    import resource
+    from tracelens.gui.models.asset_model import AssetModel
+    from tracelens.extraction.container import open_container
+    from tracelens.extraction.locate import find_libraries
+    from tracelens.extraction.photos_db import open_library
+    from tests.extraction.photos_fixture import make_photos_db
+    root = tmp_path / "ext"
+    db = root / "private/var/mobile/Media/PhotoData/Photos.sqlite"
+    db.parent.mkdir(parents=True)
+    make_photos_db(db, [{"pk": i + 1, "file": f"IMG_{i:05d}.HEIC"} for i in range(50000)])
+    c = open_container(root, None)
+    lib = open_library(c, find_libraries(c)[0], tmp_path / "case", ios="17.0")
+    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    m = AssetModel()
+    m.set_library(lib, {})
+    assert m.total == 50000 and m.rowCount() == 500
+    while m.canFetchMore():
+        m.fetchMore()
+    assert m.rowCount() == 50000
+    assert (resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before) / 1024 < 150

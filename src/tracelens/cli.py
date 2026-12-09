@@ -209,6 +209,61 @@ def cmd_find_source(a) -> int:
     return 0
 
 
+def cmd_iphone(a) -> int:
+    import shutil
+    from .examine import examine
+    from .extraction.container import copy_out, open_container
+    from .extraction.link import link_library
+    from .extraction.locate import find_libraries, ios_version
+    from .extraction.photos_db import open_library
+    from .extraction.tar_index import container_key
+    from .metadata.exiftool import ExifTool
+    case = _open_case(a.case)
+    work = _workdir(case)
+    src = Path(a.source)
+    c = open_container(src, work / "extraction_index")
+    ios = ios_version(c)
+    audit = case.audit if case else None
+    print(f"{src.name}  ({c.kind})  iOS {ios or 'version not found'}")
+    libs = []
+    for ref in find_libraries(c):
+        lib = open_library(c, ref, work, audit, ios=ios)
+        rep = link_library(c, lib, ref) if lib.status == "ok" else None
+        libs.append((ref, lib, rep))
+        if rep:
+            k = rep.counts
+            print(f"  {ref.name} [{ref.kind}]: {lib.count()} assets, present {k['present']}, "
+                  f"not in extraction {k['missing']}, orphans {k['orphan']}  (code table iOS {lib.major}, "
+                  f"{lib.version_method})")
+        else:
+            print(f"  {ref.name} [{ref.kind}]: {lib.message}")
+    if not libs:
+        print("  No Photos.sqlite library found.")
+    if a.examine_all:
+        tmp = work / "tmp_assets"
+        key = container_key(src)[:24] if src.is_file() else "folder"
+        n = 0
+        with ExifTool() as et:
+            for ref, lib, rep in libs:
+                for l in (rep.links if rep else []):
+                    if l.status != "present":
+                        continue
+                    cm = copy_out(c, l.member, tmp)
+                    try:
+                        r = examine(cm.local, et, work, audit=audit, asset=l.asset, link_method=l.method,
+                                    origin={"container": str(src), "container_key": key, "member": l.member.path})
+                        if case:
+                            case.add_result(r)
+                        n += 1
+                        print(f"{r.attention_count:>2}  {l.member.path}")
+                    finally:
+                        cm.local.unlink(missing_ok=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+        print(f"\n{n} assets examined")
+    c.close()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="tracelens", description="Forensic image examination and recovery")
     p.add_argument("--version", action="version", version=f"TraceLens {__version__}")
@@ -243,6 +298,12 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("b")
     c.add_argument("--report", help="write a PDF or DOCX report of the comparison")
     c.set_defaults(func=cmd_compare)
+    ip = sub.add_parser("iphone", help="open an iPhone extraction (ZIP, TAR, UFDR or folder)")
+    ip.add_argument("source")
+    ip.add_argument("--case")
+    ip.add_argument("--list", action="store_true", help="list libraries and counts (default)")
+    ip.add_argument("--examine-all", action="store_true", help="examine every asset whose file is present")
+    ip.set_defaults(func=cmd_iphone)
     fs = sub.add_parser("find-source", help="find the probable source of an image in a folder")
     fs.add_argument("suspect")
     fs.add_argument("pool")
