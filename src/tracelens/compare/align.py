@@ -16,7 +16,8 @@ COARSE, FINE = 512, 1024
 MIN_CONFIDENCE = 0.5
 SCALE_STEPS = 32
 COARSE_BLUR = 1.5
-ROBUST_MIN = 0.6  # median block correlation needed for the same-framing fast path
+ROBUST_MIN = 0.6
+EARLY_STOP = 0.85  # median block correlation needed for the same-framing fast path
 
 
 @dataclass
@@ -78,7 +79,7 @@ def _search(a_arr: np.ndarray, b_im: Image.Image, scales, blur: float = 0) -> tu
         w, h = max(1, round(b_im.width * s)), max(1, round(b_im.height * s))
         if w > a_arr.shape[1] or h > a_arr.shape[0] or w < 8 or h < 8:
             continue
-        tim = b_im.convert("L").resize((w, h), Image.Resampling.BOX)
+        tim = (b_im if b_im.mode == "L" else b_im.convert("L")).resize((w, h), Image.Resampling.BOX)
         if blur:
             tim = tim.filter(ImageFilter.GaussianBlur(blur))
         t = np.asarray(tim, dtype=np.float64)
@@ -124,14 +125,21 @@ def align(a: Image.Image, b: Image.Image) -> Alignment | None:
     quick = _same_framing(a, b)
     if quick is not None:
         return quick
+    bw0, bh0 = b.size
+    b = b.convert("L")                       # convert and shrink B once; searches only need <= 2x FINE pixels
+    if max(b.size) > 2 * FINE:
+        f = 2 * FINE / max(b.size)
+        b = b.resize((max(1, round(b.width * f)), max(1, round(b.height * f))), Image.Resampling.BOX)
     a_c, fa = _gray(a, COARSE, COARSE_BLUR)
     best = None
-    for rot, flipped, bv in _variants(b):
+    for rot, flipped, bv in _variants(b):   # upright, unmirrored first
         smax = min(a_c.shape[1] / bv.width, a_c.shape[0] / bv.height)
         scales = smax * np.geomspace(0.2, 1.0, SCALE_STEPS)
         c, s, x, y, w, h = _search(a_c, bv, scales, COARSE_BLUR)
         if best is None or c > best[0]:
             best = (c, s, rot, flipped, bv)
+        if best[0] >= EARLY_STOP:   # a clear match: the other orientations cannot beat it meaningfully
+            break
     if best is None or best[0] < MIN_CONFIDENCE * 0.8:
         return None
     _, s_coarse, rot, flipped, bv = best
@@ -142,4 +150,6 @@ def align(a: Image.Image, b: Image.Image) -> Alignment | None:
     if c < MIN_CONFIDENCE:
         return None
     k = 1 / ff
-    return Alignment(rot, flipped, s * k, round(x * k), round(y * k), round(w * k), round(h * k), round(c, 3))
+    b_orig_w = bw0 if rot in (0, 180) else bh0
+    return Alignment(rot, flipped, (w * k) / b_orig_w, round(x * k), round(y * k), round(w * k), round(h * k),
+                     round(c, 3))
