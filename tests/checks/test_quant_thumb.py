@@ -31,7 +31,7 @@ def test_quant_library_tables_with_camera_make(exiftool, corpus, tmp_path):
 
 def test_quant_no_camera_claim_is_note(exiftool, corpus, tmp_path):
     fs = run("quantization", corpus["stripped_jpeg"], exiftool, tmp_path)
-    assert fs[0].status == Status.NOTE
+    assert fs[0].status == Status.NOTE and fs[0].title.startswith("Compression tables match")
 
 
 def test_thumbnail_match(exiftool, corpus, tmp_path):

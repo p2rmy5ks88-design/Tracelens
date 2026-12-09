@@ -97,6 +97,6 @@ class QuantizationCheck:
                             f"The file claims a {make} camera, but its compression tables match {desc}.{qtxt}",
                             "Different cameras can share identical tables, so this is weak evidence on its own; "
                             "it is worth checking against the other findings.", ev)]
-        return [Finding(self.id, f"Compression tables match {vendor}", Status.NOTE, Strength.WEAK,
+        return [Finding(self.id, title, Status.NOTE, Strength.WEAK,
                         f"The compression tables match {desc}.{qtxt}",
                         "No camera is claimed in the metadata, so there is nothing to contradict.", ev)]
