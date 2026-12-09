@@ -41,7 +41,8 @@ def export_with_dialog(parent, services, results, fmt: str, comparisons=None) ->
     if not out.lower().endswith("." + ext):
         out += "." + ext
     try:
-        iphone = services.extraction_summary if any(r.item.origin for r in results) else None
+        from ..report.sections import pick_summary
+        iphone = pick_summary(services.extraction_summaries, results)
         path = write_report(results, Path(out), opts, services.audit, comparisons, iphone)
     except Exception as e:
         QMessageBox.warning(parent, "Report not saved", f"The report could not be written: {e}")

@@ -1,5 +1,4 @@
 import shutil
-import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 from tracelens.compare.relate import compare_images

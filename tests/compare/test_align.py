@@ -1,6 +1,6 @@
 import time
 from PIL import Image, ImageOps
-from tracelens.compare.align import align, Alignment
+from tracelens.compare.align import align
 from .helpers import scene, reencode
 
 

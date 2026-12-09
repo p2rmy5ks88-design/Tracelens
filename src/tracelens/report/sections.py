@@ -35,7 +35,7 @@ def comparison_content(c) -> dict:
     }
 
 
-def iphone_summary(source, kind: str, ios: str | None, libs, container_hash: str | None = None) -> dict:
+def iphone_summary(source, kind: str, ios: str | None, libs, container_hash=None) -> dict:
     """libs: list of (LibraryRef, PhotosLibrary, LinkReport|None)."""
     rows = [["Library", "Kind", "Status", "Assets", "Files present", "Not in this extraction", "Orphan files",
              "Code table"]]
@@ -45,8 +45,16 @@ def iphone_summary(source, kind: str, ios: str | None, libs, container_hash: str
                      str(lib.count()) if lib.status == "ok" else "—", str(c.get("present", "—")),
                      str(c.get("missing", "—")), str(c.get("orphan", "—")),
                      f"iOS {lib.major} ({lib.version_method})" if lib.major else "—"])
-    return {"source": str(source), "kind": kind, "ios": ios or "not found", "hash": container_hash or "not computed",
+    return {"source": str(source), "kind": kind, "ios": ios or "not found", "hash": getattr(container_hash, "sha256", container_hash) or "not computed",
             "libraries": rows}
+
+
+def pick_summary(summaries: dict, results) -> dict | None:
+    """The extraction summary for a report: only when every result read from a container came from the same one."""
+    srcs = {r.item.origin["container"] for r in results if getattr(r.item, "origin", None)}
+    if len(srcs) != 1:
+        return None
+    return summaries.get(next(iter(srcs)))
 
 
 def iphone_rows(model) -> list[list[str]]:

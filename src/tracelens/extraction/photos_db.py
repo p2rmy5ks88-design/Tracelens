@@ -146,7 +146,7 @@ class PhotosLibrary:
             lat = lon = None
         dec = lambda col: ps.decode(self.major, col, g(col))  # noqa: E731
         adj_t = coredata_to_utc(g("ZASSET.ZADJUSTMENTTIMESTAMP"))
-        editor = g("ZUNMANAGEDADJUSTMENT.ZEDITORBUNDLEID")
+        editor = g("ZADDITIONALASSETATTRIBUTES.ZEDITORBUNDLEID")
         return Asset(
             pk=g("ZASSET.Z_PK"), uuid=g("ZASSET.ZUUID"), directory=g("ZASSET.ZDIRECTORY"),
             filename=g("ZASSET.ZFILENAME"), original_filename=g("ZADDITIONALASSETATTRIBUTES.ZORIGINALFILENAME"),
@@ -197,12 +197,7 @@ class PhotosLibrary:
 
 
 def open_library(c: Container, ref: LibraryRef, case_dir: Path, audit=None, ios: str | None = None) -> PhotosLibrary:
-    from .tar_index import container_key
-    try:
-        key = container_key(c.source)[:12] if Path(c.source).is_file() else "folder"
-    except OSError:
-        key = "unknown"
-    dest = Path(case_dir) / "extractions" / key / ref.name.replace("/", "_")
+    dest = Path(case_dir) / "extractions" / ref.name.replace("/", "_")
     try:
         db = copy_out(c, ref.db, dest, audit)
         for side in (ref.wal, ref.shm):

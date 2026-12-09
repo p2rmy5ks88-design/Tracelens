@@ -1,11 +1,9 @@
 import hashlib
 import shutil
 from datetime import datetime, timezone
-import pytest
 from tracelens.extraction.container import open_container
 from tracelens.extraction.locate import find_libraries
 from tracelens.extraction.photos_db import open_library, coredata_to_utc, display
-from .fixtures import make_folder
 from .photos_fixture import make_photos_db, T_CAPTURE
 
 MAIN = "private/var/mobile/Media/PhotoData/Photos.sqlite"

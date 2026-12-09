@@ -118,6 +118,14 @@ def _same_framing(a: Image.Image, b: Image.Image) -> Alignment | None:
     if best is None or best[0] < ROBUST_MIN:
         return None
     c, rot, flipped, bv = best
+    # Verify there is no shift: the centre 90 % of B must sit exactly in the centre of A. A burst neighbour or a
+    # slightly re-framed shot also correlates well block by block, but its best position is off-centre.
+    b_g = np.asarray(bv.convert("L").resize((a_g.shape[1], a_g.shape[0]), Image.Resampling.BOX), dtype=np.float64)
+    H, W = b_g.shape
+    my, mx = round(H * 0.05), round(W * 0.05)
+    _, x, y = _ncc(a_g, b_g[my:H - my, mx:W - mx])
+    if abs(x - mx) > 1 or abs(y - my) > 1:
+        return None
     return Alignment(rot, flipped, a.width / bv.width, 0, 0, a.width, a.height, round(c, 3))
 
 

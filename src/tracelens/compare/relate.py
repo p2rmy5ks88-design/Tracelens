@@ -137,14 +137,22 @@ def compare_images(a: Path, b: Path, exiftool, workdir: Path) -> Comparison:
         ops.append("mirrored")
     if fa["quality"] != fb["quality"] or tier != "identical_pixels":
         ops.append("re-encoded")
-    if len(b_pts) >= len(a_pts):
-        who, other, pts = "B", "A", b_pts
-    else:
-        who, other, pts = "A", "B", a_pts
-        ops = [o for o in ops if o in ("re-encoded",)]
     change = (f" with {len(regions)} region{'s' if len(regions) != 1 else ''} changed ({share:.0%} of the picture)"
               if regions else "")
-    summary = f"{who} appears to be a {', '.join(ops) or 're-encoded'} copy of {other}{change}."
+    if "cropped" in ops or len(b_pts) > len(a_pts):
+        # B holds only part of A's picture, or B carries more signs of being derived
+        pts = b_pts
+        summary = f"B appears to be a {', '.join(ops) or 're-encoded'} copy of A{change}."
+    elif len(a_pts) > len(b_pts):
+        pts = a_pts
+        geo = [o for o in ops if o not in ("re-encoded",)]
+        summary = (f"A appears to be a re-encoded copy of B{change}." if not geo else
+                   f"The images show the same picture ({', '.join(geo)}){change}; which file is the copy could not "
+                   "be determined because the signs point in different directions.")
+    else:
+        pts = b_pts + a_pts
+        summary = (f"The images show the same picture{change}; which file is the copy could not be determined "
+                   "(neither file carries more signs of being derived).")
     ev = {"alignment": f"x={al.x} y={al.y} w={al.w} h={al.h} scale={al.scale:.3f} rotation={al.rotation} "
                        f"mirrored={al.flipped} confidence={al.confidence}",
           "reasons": ", ".join(pts) or "none", **hashes}

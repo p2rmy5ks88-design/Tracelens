@@ -2,7 +2,6 @@
 """Check framework: context passed to checks, registry and safe runner."""
 from __future__ import annotations
 
-import io
 import traceback
 from dataclasses import dataclass, field
 from pathlib import Path

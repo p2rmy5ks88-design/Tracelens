@@ -1,10 +1,9 @@
 import hashlib
-import os
 import tracemalloc
 import zipfile
 import pytest
 from tracelens.core.audit import AuditLog
-from tracelens.extraction.container import open_container, copy_out, Member
+from tracelens.extraction.container import open_container, copy_out
 from .fixtures import FILES, make_zip, make_tar, make_folder, make_ufdr
 
 KINDS = ["zip", "ufdr", "tar", "tgz", "folder"]

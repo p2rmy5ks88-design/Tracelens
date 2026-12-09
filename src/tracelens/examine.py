@@ -30,6 +30,12 @@ def examine(path: Path, exiftool: ExifTool, workdir: Path, audit: AuditLog | Non
         from .analysis.time_explain import as_findings, explain
         try:
             fs_times = {"File system modified": item.mtime}
+            if origin:   # the working copy's dates are the examiner's; use the date the container recorded
+                from datetime import datetime as _dt
+                mt = origin.get("member_mtime")
+                dt = _dt.fromisoformat(mt) if mt else None
+                # ZIP entries store local time without a zone; it cannot be compared with capture time
+                fs_times = {"Modified (recorded in container)": dt} if dt and dt.tzinfo else {}
             findings += as_findings(explain(ctx.meta, findings, asset=asset, fs_times=fs_times))
         except Exception:  # explanations are an aid; never break an examination
             pass
@@ -57,7 +63,7 @@ def reverify(result: ExamResult) -> bool:
         if o and o.get("container") and o.get("member"):
             import hashlib
             from .extraction.container import Member, open_container
-            c = open_container(Path(o["container"]), None)
+            c = open_container(Path(o["container"]), Path(o["index_dir"]) if o.get("index_dir") else None)
             try:
                 h = hashlib.sha256()
                 with c.open(Member(o["member"], 0, None)) as f:
@@ -67,5 +73,5 @@ def reverify(result: ExamResult) -> bool:
                 c.close()
             return h.hexdigest() == result.item.hashes.sha256
         return hash_file(result.item.path).sha256 == result.item.hashes.sha256
-    except (OSError, KeyError, ValueError):
+    except Exception:  # damaged container, bad deflate stream, missing member: verification failed
         return False

@@ -16,7 +16,7 @@ from ..core.models import Finding, Status, Strength
 AGREE_S = 5
 WHOLE_STEP_S = 900
 WHOLE_TOL_S = 120
-STALE_MIN_S, STALE_MAX_S = 120, 6 * 3600
+STALE_MIN_S, STALE_MAX_S = AGREE_S, 6 * 3600
 TITLES = {
     "date_edited": "Possible explanation: capture date edited after capture",
     "clock_wrong": "Possible explanation: camera clock or time-zone setting wrong",
@@ -99,6 +99,13 @@ def explain(meta, findings: list[Finding], asset=None, fs_times: dict[str, datet
             ([("Photos database creation date", db)] if db else [])
         differs = [(n, d) for n, d in independent if abs((exif - d).total_seconds()) > AGREE_S]
         agree_side = [(n, d) for n, d in side if abs((exif - d).total_seconds()) <= AGREE_S]
+        # A GPS fix that is only somewhat older than the photo is a cached position, not evidence of an edited
+        # date: an edit needs a second disagreeing source, or a disagreeing Photos database / XMP date.
+        gps_only = len(differs) == 1 and differs[0][0] == "GPS time"
+        if gps_only:
+            d = (exif - gps).total_seconds()
+            if 0 < d < STALE_MAX_S and not _whole_offset(d):
+                differs = []
         # ---- date edited
         if differs:
             groups = []
@@ -193,7 +200,7 @@ def explain(meta, findings: list[Finding], asset=None, fs_times: dict[str, datet
     if cap is not None:
         h = Hypothesis("transferred", TITLES["transferred"], Strength.WEAK)
         for label, dt in (fs_times or {}).items():
-            if dt is not None and (dt - cap).total_seconds() > 60:
+            if dt is not None and dt.tzinfo is not None and (dt - cap).total_seconds() > 60:
                 h.support.append(f"{label} ({dt.isoformat()}) is {human_delta(dt - cap)} after the capture time; copying "
                                  "a file sets new file-system dates.")
         if any(f.check_id == "quantization" and f.status.severity >= 2 for f in findings):

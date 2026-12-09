@@ -1,5 +1,4 @@
 from pathlib import Path
-import pytest
 from tracelens.extraction.container import open_container
 from tracelens.extraction.locate import find_libraries
 from tracelens.extraction.photos_db import open_library

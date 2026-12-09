@@ -2,7 +2,6 @@
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import shutil
-from pathlib import Path
 
 import pytest
 import numpy as np

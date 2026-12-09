@@ -1,6 +1,5 @@
 import threading
 from pathlib import Path
-import pytest
 from tracelens.batch import expand_inputs, run_batch, BatchRow
 from tracelens.core.case import Case
 

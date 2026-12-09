@@ -1,6 +1,5 @@
 import pytest
 from PIL import Image
-from tracelens.core.models import Status
 from tracelens.examine import examine
 
 

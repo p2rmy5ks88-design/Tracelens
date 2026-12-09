@@ -1,11 +1,9 @@
 """Regression tests for findings from the final independent review."""
-import io
 import os
 import shutil
 import struct
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 

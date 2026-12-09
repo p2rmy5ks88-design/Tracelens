@@ -51,15 +51,21 @@ class Container(Protocol):
     def close(self) -> None: ...
 
 
-def _norm(p: str) -> str:
-    p = p.replace("\\", "/")
-    while p.startswith("./"):
-        p = p[2:]
-    return p.lstrip("/")
+from .tar_index import norm_path as _norm  # noqa: E402
 
 
 class _Base:
     kind = "base"
+
+    def key(self) -> str:
+        """Identity of this source, used to keep copies from different sources apart."""
+        src = Path(self.source)
+        if src.is_file():
+            return tar_index.container_key(src)[:16]
+        return hashlib.sha256(str(src.resolve()).encode()).hexdigest()[:16]
+
+    def expected_crc(self, m: "Member") -> int | None:
+        return None
 
     def find_suffix(self, suffix: str) -> list[Member]:
         suffix = suffix.lstrip("/")
@@ -84,7 +90,16 @@ class ZipContainer(_Base):
         self._con = zip_index.open_index(self.source, index_dir)
 
     def _row(self, path: str):
-        return self._con.execute("SELECT method, csize, size, offset FROM members WHERE path = ?", (path,)).fetchone()
+        return self._con.execute("SELECT method, csize, size, offset, flags FROM members WHERE path = ?",
+                                 (path,)).fetchone()
+
+    def expected_crc(self, m: Member) -> int | None:
+        local = self._local_name(m)
+        row = self._con.execute("SELECT crc FROM members WHERE path = ?", (local,)).fetchone()
+        return row[0] if row else None
+
+    def _local_name(self, m: Member) -> str:
+        return m.path
 
     def members(self) -> Iterator[Member]:
         for path, size, mt in self._con.execute("SELECT path, size, mtime FROM members"):
@@ -111,44 +126,87 @@ class ZipContainer(_Base):
 
 class UfdrContainer(ZipContainer):
     """Cellebrite UFDR: a ZIP with report.xml mapping each device path to a 'Local Path' inside the package
-    (structure as documented by UFDR2DIR, MIT licence, tested on Josh Hickman's public data)."""
+    (structure as documented by UFDR2DIR, MIT licence, tested on Josh Hickman's public data).
+    report.xml is streamed once and the mapping is kept in an on-disk index, so multi-GB reports stay bounded."""
     kind = "ufdr"
 
     def __init__(self, path: Path, index_dir: Path | None = None):
         super().__init__(path, index_dir)
-        self._map: dict[str, str] = {}     # device path -> package member path
+        idx = Path(index_dir or tar_index.default_index_dir())
+        db = idx / f"ufdr_{tar_index.container_key(self.source)[:24]}.sqlite"
+        if not db.exists():
+            self._build_map(db)
+        import sqlite3
+        self._map = sqlite3.connect(f"file:{db}?mode=ro", uri=True, check_same_thread=False)
+        self._has_map = self._map.execute("SELECT COUNT(*) FROM map").fetchone()[0] > 0
+
+    def _build_map(self, db: Path):
+        import sqlite3
+        tmp = db.with_suffix(".partial")
+        if tmp.exists():
+            tmp.unlink()
+        con = sqlite3.connect(tmp)
+        con.execute("CREATE TABLE map(dev TEXT PRIMARY KEY, local TEXT, size INTEGER, mtime TEXT)")
+        batch = []
         try:
             with self._open_path("report.xml") as f:
                 current = None
-                for event, el in iterparse(f, events=("start", "end")):
+                ctx = iterparse(f, events=("start", "end"))
+                _, root = next(ctx)
+                n = 0
+                for event, el in ctx:
                     tag = el.tag.rsplit("}", 1)[-1]
-                    if event == "start" and tag == "file":
-                        current = el.get("path")
-                    elif event == "end" and tag == "item" and el.get("name") == "Local Path" and current:
+                    if event == "start":
+                        if tag == "file":
+                            current = el.get("path")
+                        continue
+                    if tag == "item" and el.get("name") == "Local Path" and current:
                         local = _norm(el.text or "")
-                        if local:
-                            self._map[_norm(current)] = local
-                    elif event == "end" and tag == "file":
+                        row = self._con.execute("SELECT size, mtime FROM members WHERE path = ?", (local,)).fetchone()
+                        if local and row:
+                            # first occurrence wins; later duplicates (e.g. carved copies) do not replace it
+                            batch.append((_norm(current), local, row[0], row[1]))
+                    if tag == "file":
                         current = None
-                        el.clear()
+                    el.clear()
+                    n += 1
+                    if n % 2000 == 0:
+                        root.clear()
+                        if batch:
+                            con.executemany("INSERT OR IGNORE INTO map VALUES (?,?,?,?)", batch)
+                            batch = []
         except KeyError:
             log.warning("UFDR has no report.xml; using package paths")
+        con.executemany("INSERT OR IGNORE INTO map VALUES (?,?,?,?)", batch)
+        con.commit()
+        con.close()
+        tmp.replace(db)
 
     def members(self) -> Iterator[Member]:
-        if not self._map:
+        if not self._has_map:
             yield from super().members()
             return
-        for dev, local in self._map.items():
-            row = self._con.execute("SELECT size, mtime FROM members WHERE path = ?", (local,)).fetchone()
-            if row is not None:
-                yield Member(dev, row[0], datetime.fromisoformat(row[1]) if row[1] else None)
+        for dev, size, mt in self._map.execute("SELECT dev, size, mtime FROM map"):
+            yield Member(dev, size, datetime.fromisoformat(mt) if mt else None)
 
     def find_suffix(self, suffix: str) -> list[Member]:
-        return _Base.find_suffix(self, suffix) if self._map else super().find_suffix(suffix)
+        if not self._has_map:
+            return super().find_suffix(suffix)
+        suffix = suffix.lstrip("/")
+        rows = self._map.execute("SELECT dev, size, mtime FROM map WHERE dev = ? OR dev LIKE ? ESCAPE '\\'",
+                                 (suffix, "%/" + suffix.replace("%", "\\%").replace("_", "\\_")))
+        return [Member(p, s, datetime.fromisoformat(t) if t else None) for p, s, t in rows]
+
+    def _local_name(self, m: Member) -> str:
+        row = self._map.execute("SELECT local FROM map WHERE dev = ?", (m.path,)).fetchone() if self._has_map else None
+        return row[0] if row else m.path
 
     def open(self, m: Member) -> BinaryIO:
-        local = self._map.get(m.path)
-        return self._open_path(local) if local else super().open(m)
+        return self._open_path(self._local_name(m))
+
+    def close(self):
+        self._map.close()
+        super().close()
 
 
 class TarContainer(_Base):
@@ -242,21 +300,47 @@ class FolderContainer(_Base):
 
     def __init__(self, path: Path):
         self.source = Path(path)
+        self._cache: list[Member] | None = None
 
     def members(self) -> Iterator[Member]:
-        for root, _, files in os.walk(self.source):
-            for n in files:
-                p = Path(root) / n
-                st = p.stat()
-                yield Member(p.relative_to(self.source).as_posix(), st.st_size,
-                             datetime.fromtimestamp(st.st_mtime, tz=timezone.utc))
+        if self._cache is None:
+            import stat as _stat
+            out = []
+            for root, _, files in os.walk(self.source):
+                for n in files:
+                    p = Path(root) / n
+                    try:
+                        st = os.lstat(p)
+                    except OSError:
+                        continue
+                    if _stat.S_ISLNK(st.st_mode) or not _stat.S_ISREG(st.st_mode):
+                        continue   # symlinks in unpacked extractions often point outside it or nowhere
+                    out.append(Member(p.relative_to(self.source).as_posix(), st.st_size,
+                                      datetime.fromtimestamp(st.st_mtime, tz=timezone.utc)))
+            self._cache = out
+        return iter(self._cache)
 
     def open(self, m: Member) -> BinaryIO:
         return open(self.source / m.path, "rb")
 
 
+def origin_of(c: Container, m: Member) -> dict:
+    """Provenance of an item read from a container, recorded with its examination result."""
+    o = {"container": str(c.source), "container_key": c.key(), "member": m.path,
+         "member_mtime": m.mtime.isoformat() if m.mtime else None}
+    if getattr(c, "index_dir", None):
+        o["index_dir"] = str(c.index_dir)
+    return o
+
+
 def open_container(path: Path, index_dir: Path | None) -> Container:
     path = Path(path)
+    c = _open(path, index_dir)
+    c.index_dir = Path(index_dir) if index_dir else None
+    return c
+
+
+def _open(path: Path, index_dir: Path | None) -> Container:
     if path.is_dir():
         return FolderContainer(path)
     name = path.name.lower()
@@ -291,24 +375,52 @@ def local_name(member_path: str) -> Path:
 
 
 def copy_out(c: Container, m: Member, dest_dir: Path, audit=None) -> CopiedMember:
-    dest = Path(dest_dir) / local_name(m.path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
+    """Copy a member into dest_dir/<source key>/<sanitised member path>, hashing while copying.
+    Never overwrites a different file; checks the ZIP CRC-32 and the recorded size."""
+    import zlib
+    base = Path(dest_dir) / c.key() / local_name(m.path)
+    base.parent.mkdir(parents=True, exist_ok=True)
     md5, sha1, sha256 = hashlib.md5(), hashlib.sha1(), hashlib.sha256()
-    with c.open(m) as src, open(dest, "wb") as out:
+    crc, n = 0, 0
+    tmp = base.with_name(base.name + ".partial")
+    with c.open(m) as src, open(tmp, "wb") as out:
         for b in iter(lambda: src.read(COPY), b""):
             md5.update(b), sha1.update(b), sha256.update(b)
+            crc = zlib.crc32(b, crc)
+            n += len(b)
             out.write(b)
+    want = c.expected_crc(m)
+    if want is not None and crc != want:
+        tmp.unlink(missing_ok=True)
+        raise IOError(f"CRC-32 mismatch for {m.path}: the container entry is damaged")
+    if m.size and n != m.size:
+        tmp.unlink(missing_ok=True)
+        raise IOError(f"Size mismatch for {m.path}: read {n} bytes, container records {m.size}")
     hashes = Hashes(md5.hexdigest(), sha1.hexdigest(), sha256.hexdigest())
-    check = hashlib.sha256()
-    with open(dest, "rb") as f:
-        for b in iter(lambda: f.read(COPY), b""):
-            check.update(b)
-    if check.hexdigest() != hashes.sha256:
+    dest, k = base, 1
+    while dest.exists():
+        if _sha256_file(dest) == hashes.sha256:
+            break
+        k += 1
+        dest = base.with_name(f"{base.stem}__{k}{base.suffix}")
+    if dest.exists():
+        tmp.unlink()
+    else:
+        tmp.replace(dest)
+    if _sha256_file(dest) != hashes.sha256:
         raise IOError(f"Copy of {m.path} does not match the source")
     if audit:
         audit.write("copied_out", container=str(c.source), kind=c.kind, member=m.path, size=m.size,
                     local=str(dest), md5=hashes.md5, sha1=hashes.sha1, sha256=hashes.sha256)
     return CopiedMember(m, dest, hashes)
+
+
+def _sha256_file(p: Path) -> str:
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(COPY), b""):
+            h.update(b)
+    return h.hexdigest()
 
 
 def container_hash(path: Path, progress=None, cancel=None) -> Hashes | None:

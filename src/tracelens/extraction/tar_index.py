@@ -9,6 +9,13 @@ import tarfile
 from pathlib import Path
 
 
+def norm_path(p: str) -> str:
+    p = p.replace("\\", "/")
+    while p.startswith("./"):
+        p = p[2:]
+    return p.lstrip("/")
+
+
 def default_index_dir() -> Path:
     """Shared index cache (keyed by container size, mtime and first-MiB hash, so it is safe to reuse)."""
     import tempfile
@@ -32,8 +39,9 @@ def build_index(tar_path: Path, db_path: Path) -> None:
     with open(tar_path, "rb") as raw, tarfile.open(fileobj=raw, mode="r|") as t:
         batch = []
         for ti in t:
+            t.members = []          # tarfile keeps every TarInfo otherwise (memory grows with entry count)
             if ti.isfile():
-                batch.append((ti.name.lstrip("./"), ti.offset_data, ti.size, float(ti.mtime)))
+                batch.append((norm_path(ti.name), ti.offset_data, ti.size, float(ti.mtime)))
                 if len(batch) >= 5000:
                     con.executemany("INSERT OR REPLACE INTO members VALUES (?,?,?,?)", batch)
                     batch = []
@@ -45,7 +53,7 @@ def build_index(tar_path: Path, db_path: Path) -> None:
 
 def open_index(tar_path: Path, index_dir: Path) -> sqlite3.Connection:
     index_dir.mkdir(parents=True, exist_ok=True)
-    db = index_dir / f"tar_{container_key(tar_path)[:24]}.sqlite"
+    db = index_dir / f"tar2_{container_key(tar_path)[:24]}.sqlite"
     if not db.exists():
         build_index(tar_path, db)
     return sqlite3.connect(f"file:{db}?mode=ro", uri=True, check_same_thread=False)

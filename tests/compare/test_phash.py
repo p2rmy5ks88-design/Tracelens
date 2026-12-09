@@ -1,4 +1,3 @@
-from PIL import Image
 from tracelens.compare.phash import dhash, phash, hamming, image_hashes
 from .helpers import scene, reencode
 

@@ -2,21 +2,18 @@
 """iPhone extractions: open a ZIP/TAR/UFDR/folder or a standalone Photos.sqlite, browse assets, examine."""
 from __future__ import annotations
 
-import shutil
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, Qt, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLineEdit,
                                QMessageBox, QProgressBar, QPushButton, QSplitter, QTableView, QTabWidget,
                                QVBoxLayout, QWidget)
 
-from ...examine import examine
 from ...extraction.container import Member, copy_out, open_container
-from ...extraction.link import link_by_name_size, link_library
+from ...extraction.link import link_by_name_size
 from ...extraction.locate import find_libraries, ios_version
-from ...extraction.photos_db import display, open_library
-from ...extraction.tar_index import container_key
+from ...extraction.photos_db import display
 from ..models.asset_model import AssetModel
 from ..widgets.common import label
 from ..widgets.tables import simple_table
@@ -39,11 +36,8 @@ def _open_job(services, path: Path):
         ios = ios_version(c)
     if s.audit:
         s.audit.write("extraction_opened", source=str(path), kind=c.kind, ios=ios, libraries=[r.name for r in refs])
-    libs = []
-    for r in refs:
-        lib = open_library(c, r, s.workdir, s.audit, ios=ios)
-        rep = link_library(c, lib, r) if lib.status == "ok" and r.media_root else None
-        libs.append((r, lib, rep))
+    from ...extraction import open_all
+    libs = open_all(c, s.workdir, s.audit, ios)
     return {"container": c, "ios": ios, "libs": libs, "source": path}
 
 
@@ -80,7 +74,13 @@ class IphonePage(QWidget):
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
         self.bar.setVisible(False)
-        lay.addWidget(self.bar)
+        self.cancel_btn = QPushButton("Stop examining")
+        self.cancel_btn.setVisible(False)
+        self.cancel_btn.clicked.connect(self._cancel_bulk)
+        brow = QHBoxLayout()
+        brow.addWidget(self.bar, 1)
+        brow.addWidget(self.cancel_btn)
+        lay.addLayout(brow)
         row = QHBoxLayout()
         row.addWidget(label("Library", "muted"))
         self.library_combo = QComboBox()
@@ -188,7 +188,9 @@ class IphonePage(QWidget):
             self.library_combo.addItem(f"{ref.name} ({ref.kind}) — {lib.status if lib.status != 'ok' else str(lib.count()) + ' assets'}", ref)
         self.library_combo.blockSignals(False)
         from ...report.sections import iphone_summary
-        self.services.extraction_summary = iphone_summary(res["source"], self.container.kind, self._ios, self.libs)
+        summ = iphone_summary(res["source"], self.container.kind, self._ios, self.libs)
+        self.services.extraction_summaries[str(self.container.source)] = summ
+        self._hash_container(summ)
         self._libs_tab()
         if self.libs:
             self._select_library(0)
@@ -296,9 +298,8 @@ class IphonePage(QWidget):
 
     # ---- examining
     def _origin(self, m: Member) -> dict:
-        src = self.container.source
-        key = container_key(src)[:24] if Path(src).is_file() else "folder"
-        return {"container": str(src), "container_key": key, "member": m.path}
+        from ...extraction.container import origin_of
+        return origin_of(self.container, m)
 
     def examine_rows(self, rows: list[int]):
         if not rows or not self.lib:
@@ -323,30 +324,18 @@ class IphonePage(QWidget):
         if not self.link_report:
             return
         links = [l for l in self.link_report.links if l.status == "present" and l.member is not None]
-        self.temp_dir.mkdir(parents=True, exist_ok=True)
-        c, s, tmp = self.container, self.services, self.temp_dir
+        c, s = self.container, self.services          # captured now: opening another extraction must not change it
         self._bulk_cancel.clear()
 
         def job(progress, cancel):
-            out = []
-            for i, l in enumerate(links):
-                if cancel.is_set():
-                    break
-                cm = copy_out(c, l.member, tmp)          # temporary copy, hashed while copying
-                try:
-                    r = examine(cm.local, s.exiftool, s.workdir, audit=s.audit, asset=l.asset,
-                                link_method=l.method, origin=self._origin(l.member))
-                    s.remember(r)
-                    out.append(r)
-                except Exception:
-                    pass
-                finally:
-                    cm.local.unlink(missing_ok=True)
-                progress(i + 1, len(links), len(out))
-            shutil.rmtree(tmp, ignore_errors=True)
+            from ...extraction.bulk import examine_links
+            out, errors = examine_links(c, links, s.exiftool, s.workdir, audit=s.audit, cancel=cancel,
+                                        on_result=s.remember, progress=progress)
+            self._bulk_errors = errors
             return out
 
         self.bar.setVisible(True)
+        self.cancel_btn.setVisible(True)
         self.bar.setRange(0, max(1, len(links)))
         t = Task(job, with_progress=True)
         t.signals.progress.connect(lambda a, b, n: (self.bar.setValue(int(a)),
@@ -356,11 +345,44 @@ class IphonePage(QWidget):
         self._btask = t
         s.run(t)
 
+    def _cancel_bulk(self):
+        t = getattr(self, "_btask", None)
+        if t is not None:
+            t.cancel.set()
+            self.status.setText("Stopping after the current asset…")
+
+    def _hash_container(self, summ: dict):
+        """Hash the extraction file in the background; the report shows it once done."""
+        src = Path(self.container.source)
+        if not src.is_file():
+            summ["hash"] = "not applicable (folder)"
+            return
+        summ["hash"] = "being computed"
+
+        def job(progress, cancel):
+            from ...extraction.container import container_hash
+            return container_hash(src)
+
+        t = Task(job, with_progress=True)
+
+        def done(h):
+            summ["hash"] = h.sha256 if h else "not computed"
+            if self.services.audit and h:
+                self.services.audit.write("extraction_hashed", source=str(src), md5=h.md5, sha1=h.sha1,
+                                          sha256=h.sha256)
+        t.signals.finished.connect(done)
+        t.signals.failed.connect(lambda e: summ.__setitem__("hash", f"not computed ({e})"))
+        self._htask = t
+        self.services.run(t)
+
     def _bulk_finished(self, results):
+        self.cancel_btn.setVisible(False)
         self.bar.setVisible(False)
         flagged = sum(1 for r in results if r.attention_count)
-        self.status.setText(f"{len(results)} assets examined, {flagged} with findings that need attention. "
-                            "Results are in Cases / Reports.")
+        errs = getattr(self, "_bulk_errors", [])
+        self.status.setText(f"{len(results)} assets examined, {flagged} with findings that need attention"
+                            + (f", {len(errs)} could not be read (listed in the audit log)" if errs else "")
+                            + ". Results are in Cases / Reports.")
         self.bulk_done.emit(results)
 
     def _extract_for_view(self, member) -> Path:
@@ -425,6 +447,7 @@ class IphonePage(QWidget):
             return find_source(Path(suspect), top)
 
         self.bar.setVisible(True)
+        self.cancel_btn.setVisible(True)
         self.bar.setRange(0, max(1, len(links)))
         t = Task(job, with_progress=True)
         t.signals.progress.connect(lambda a, b, n: (self.bar.setValue(int(a)),

@@ -6,7 +6,6 @@ from __future__ import annotations
 import io
 import sqlite3
 import struct
-import tempfile
 import zlib
 from datetime import datetime
 from pathlib import Path
@@ -50,7 +49,7 @@ def _dos_time(d: int, t: int) -> datetime | None:
 
 
 def iter_central_directory(path: Path):
-    """Yield (name, method, comp_size, size, local_header_offset, mtime) for every entry, streaming."""
+    """Yield (name, method, comp_size, size, local_header_offset, mtime, flags, crc) per entry, streaming."""
     with open(path, "rb") as f:
         off, size, _ = _find_cd(f)
         f.seek(off)
@@ -60,7 +59,7 @@ def iter_central_directory(path: Path):
             hdr = r.read(46)
             if len(hdr) < 46 or hdr[:4] != CDH:
                 break
-            (flags, method, mtime, mdate, _crc, csize, usize, nlen, elen, clen, _d, _ia, _ea,
+            (flags, method, mtime, mdate, crc, csize, usize, nlen, elen, clen, _d, _ia, _ea,
              lho) = struct.unpack_from("<HHHHIIIHHHHHII", hdr, 8)
             name_b = r.read(nlen)
             extra = r.read(elen)
@@ -83,7 +82,7 @@ def iter_central_directory(path: Path):
             name = name_b.decode("utf-8" if flags & 0x800 else "cp437", "replace")
             if name.endswith("/"):
                 continue
-            yield name, method, csize, usize, lho, _dos_time(mdate, mtime)
+            yield name, method, csize, usize, lho, _dos_time(mdate, mtime), flags, crc
 
 
 def build_index(zip_path: Path, db_path: Path) -> None:
@@ -92,17 +91,17 @@ def build_index(zip_path: Path, db_path: Path) -> None:
         tmp.unlink()
     con = sqlite3.connect(tmp)
     con.execute("CREATE TABLE members(path TEXT PRIMARY KEY, name TEXT, method INTEGER, csize INTEGER, "
-                "size INTEGER, offset INTEGER, mtime TEXT)")
+                "size INTEGER, offset INTEGER, mtime TEXT, flags INTEGER, crc INTEGER)")
     batch = []
-    for name, method, csize, size, off, mt in iter_central_directory(zip_path):
+    for name, method, csize, size, off, mt, flags, crc in iter_central_directory(zip_path):
         norm = name.replace("\\", "/")
         while norm.startswith("./"):
             norm = norm[2:]
-        batch.append((norm.lstrip("/"), name, method, csize, size, off, mt.isoformat() if mt else None))
+        batch.append((norm.lstrip("/"), name, method, csize, size, off, mt.isoformat() if mt else None, flags, crc))
         if len(batch) >= 5000:
-            con.executemany("INSERT OR REPLACE INTO members VALUES (?,?,?,?,?,?,?)", batch)
+            con.executemany("INSERT OR REPLACE INTO members VALUES (?,?,?,?,?,?,?,?,?)", batch)
             batch = []
-    con.executemany("INSERT OR REPLACE INTO members VALUES (?,?,?,?,?,?,?)", batch)
+    con.executemany("INSERT OR REPLACE INTO members VALUES (?,?,?,?,?,?,?,?,?)", batch)
     con.commit()
     con.close()
     tmp.replace(db_path)
@@ -111,7 +110,7 @@ def build_index(zip_path: Path, db_path: Path) -> None:
 def open_index(zip_path: Path, index_dir: Path | None) -> sqlite3.Connection:
     index_dir = Path(index_dir or default_index_dir())
     index_dir.mkdir(parents=True, exist_ok=True)
-    db = index_dir / f"zip_{container_key(zip_path)[:24]}.sqlite"
+    db = index_dir / f"zip2_{container_key(zip_path)[:24]}.sqlite"
     if not db.exists():
         build_index(zip_path, db)
     return sqlite3.connect(f"file:{db}?mode=ro", uri=True, check_same_thread=False)
@@ -150,8 +149,10 @@ class _Inflate(io.RawIOBase):
         super().close()
 
 
-def open_member(zip_path: Path, method: int, csize: int, size: int, offset: int):
+def open_member(zip_path: Path, method: int, csize: int, size: int, offset: int, flags: int = 0):
     from .container import _Slice
+    if flags & 1:
+        raise IOError("This ZIP entry is encrypted; TraceLens does not decrypt containers")
     f = open(zip_path, "rb")
     f.seek(offset)
     lh = f.read(30)

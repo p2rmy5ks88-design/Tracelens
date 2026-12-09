@@ -6,14 +6,14 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QImage, QPixmap
-from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMenu, QPushButton,
+from PySide6.QtWidgets import (QFileDialog, QHBoxLayout, QListWidget, QListWidgetItem, QMenu, QPushButton,
                                QScrollArea, QSplitter, QTabWidget, QTextBrowser, QVBoxLayout, QWidget)
 
 from ...compare import relate
 from ...compare.find_source import find_source
 from ...compare.relate import TIER_TEXT, compare_images
 from ...compare import metadata_rows
-from ..widgets.common import card, label
+from ..widgets.common import label
 from ..widgets.drop_zone import FILTER
 from ..widgets.finding_row import FindingRow
 from ..widgets.image_compare import ImageCompare

@@ -10,9 +10,7 @@ import tempfile
 from pathlib import Path
 
 from . import __version__
-from .core.models import Status
 
-from .batch import IMAGE_EXT  # noqa: E402  (re-exported for older imports)
 
 
 def _print_result(r) -> None:
@@ -210,13 +208,8 @@ def cmd_find_source(a) -> int:
 
 
 def cmd_iphone(a) -> int:
-    import shutil
-    from .examine import examine
-    from .extraction.container import copy_out, open_container
-    from .extraction.link import link_library
-    from .extraction.locate import find_libraries, ios_version
-    from .extraction.photos_db import open_library
-    from .extraction.tar_index import container_key
+    from .extraction.container import open_container
+    from .extraction.locate import ios_version
     from .metadata.exiftool import ExifTool
     case = _open_case(a.case)
     work = _workdir(case)
@@ -225,11 +218,9 @@ def cmd_iphone(a) -> int:
     ios = ios_version(c)
     audit = case.audit if case else None
     print(f"{src.name}  ({c.kind})  iOS {ios or 'version not found'}")
-    libs = []
-    for ref in find_libraries(c):
-        lib = open_library(c, ref, work, audit, ios=ios)
-        rep = link_library(c, lib, ref) if lib.status == "ok" else None
-        libs.append((ref, lib, rep))
+    from .extraction import open_all
+    libs = open_all(c, work, audit, ios)
+    for ref, lib, rep in libs:
         if rep:
             k = rep.counts
             print(f"  {ref.name} [{ref.kind}]: {lib.count()} assets, present {k['present']}, "
@@ -241,34 +232,27 @@ def cmd_iphone(a) -> int:
         print("  No Photos.sqlite library found.")
     examined = []
     if a.examine_all:
-        tmp = work / "tmp_assets"
-        key = container_key(src)[:24] if src.is_file() else "folder"
-        n = 0
+        from .extraction.bulk import examine_links
+        links = [l for _, _, rep in libs for l in (rep.links if rep else []) if l.status == "present"]
+
+        def show(r):
+            if case:
+                case.add_result(r)
+            print(f"{r.attention_count:>2}  {r.item.origin['member']}")
         with ExifTool() as et:
-            for ref, lib, rep in libs:
-                for l in (rep.links if rep else []):
-                    if l.status != "present":
-                        continue
-                    cm = copy_out(c, l.member, tmp)
-                    try:
-                        r = examine(cm.local, et, work, audit=audit, asset=l.asset, link_method=l.method,
-                                    origin={"container": str(src), "container_key": key, "member": l.member.path})
-                        if case:
-                            case.add_result(r)
-                        examined.append(r)
-                        n += 1
-                        print(f"{r.attention_count:>2}  {l.member.path}")
-                    finally:
-                        cm.local.unlink(missing_ok=True)
-        shutil.rmtree(tmp, ignore_errors=True)
-        print(f"\n{n} assets examined")
+            examined, errors = examine_links(c, links, et, work, audit=audit, on_result=show)
+        for e in errors:
+            print(f" !  {e.member}: {e.error}")
+        print(f"\n{len(examined)} assets examined" + (f", {len(errors)} could not be read" if errors else ""))
     if a.report:
         from .report.model import ReportOptions, build_report_model
         from .report.sections import iphone_summary
         out = Path(a.report)
         model = build_report_model(examined, ReportOptions(case_number=case.case_number if case else "",
                                                            examiner=case.examiner if case else ""), audit)
-        model.iphone = iphone_summary(src, c.kind, ios, libs)
+        from .extraction.container import container_hash
+        h = container_hash(src) if src.is_file() else None
+        model.iphone = iphone_summary(src, c.kind, ios, libs, h)
         if out.suffix.lower() == ".docx":
             from .report.docx import write_docx
             write_docx(model, out)

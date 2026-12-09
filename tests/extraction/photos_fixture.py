@@ -10,8 +10,9 @@ CREATE TABLE ZASSET (Z_PK INTEGER PRIMARY KEY, ZUUID TEXT, ZDIRECTORY TEXT, ZFIL
   ZEXTENDEDATTRIBUTES INTEGER);
 CREATE TABLE ZADDITIONALASSETATTRIBUTES (Z_PK INTEGER PRIMARY KEY, ZASSET INTEGER, ZORIGINALFILENAME TEXT,
   ZTIMEZONENAME TEXT, ZTIMEZONEOFFSET INTEGER, ZEXIFTIMESTAMPSTRING TEXT, ZORIGINALFILESIZE INTEGER,
-  ZIMPORTEDBY INTEGER, ZIMPORTEDBYBUNDLEIDENTIFIER TEXT, ZIMPORTEDBYDISPLAYNAME TEXT, ZUNMANAGEDADJUSTMENT INTEGER);
-CREATE TABLE ZUNMANAGEDADJUSTMENT (Z_PK INTEGER PRIMARY KEY, ZEDITORBUNDLEID TEXT, ZADJUSTMENTFORMATIDENTIFIER TEXT);
+  ZIMPORTEDBY INTEGER, ZIMPORTEDBYBUNDLEIDENTIFIER TEXT, ZIMPORTEDBYDISPLAYNAME TEXT, ZUNMANAGEDADJUSTMENT INTEGER,
+  ZEDITORBUNDLEID TEXT);
+CREATE TABLE ZUNMANAGEDADJUSTMENT (Z_PK INTEGER PRIMARY KEY, ZADJUSTMENTFORMATIDENTIFIER TEXT, ZADJUSTMENTTIMESTAMP REAL);
 CREATE TABLE ZEXTENDEDATTRIBUTES (Z_PK INTEGER PRIMARY KEY, ZCAMERAMAKE TEXT, ZCAMERAMODEL TEXT);
 """
 
@@ -44,9 +45,9 @@ def _insert(con, assets):
             a.get("subtype", 0), a.get("created", T_CAPTURE), a.get("added", T_CAPTURE + 5), a.get("modified"),
             a.get("lat", -180.0), a.get("lon", -180.0), 4032, 3024, a.get("hidden", 0), 0, a.get("trashed", 0),
             None, a.get("saved", 3), a.get("synd", 0), a.get("adjusted_at"), pk, None))
-        con.execute("INSERT INTO ZADDITIONALASSETATTRIBUTES VALUES (?,?,?,?,?,?,?,?,?,?,?)", (
+        con.execute("INSERT INTO ZADDITIONALASSETATTRIBUTES VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (
             pk, pk, a.get("orig_name", a.get("file")), a.get("tz", "Europe/Stockholm"), a.get("tzoff", 3600),
             a.get("exif_ts"), a.get("orig_size"), a.get("imported_by", 1), a.get("bundle"), a.get("bundle_name"),
-            pk if a.get("editor") else None))
+            pk if a.get("editor") else None, a.get("editor")))
         if a.get("editor"):
-            con.execute("INSERT INTO ZUNMANAGEDADJUSTMENT VALUES (?,?,?)", (pk, a["editor"], "com.apple.photo"))
+            con.execute("INSERT INTO ZUNMANAGEDADJUSTMENT VALUES (?,?,?)", (pk, "com.apple.photo", a.get("adjusted_at")))

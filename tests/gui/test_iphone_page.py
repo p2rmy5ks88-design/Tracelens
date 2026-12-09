@@ -90,7 +90,7 @@ def test_gui_report_includes_iphone_section(qtbot, window, corpus, tmp_path):
     with qtbot.waitSignal(page.bulk_done, timeout=120000) as b:
         page.examine_all_present()
     out = write_report(b.args[0], tmp_path / "r.docx", ReportOptions(), None,
-                       iphone=window.services.extraction_summary)
+                       iphone=window.services.extraction_summaries[str(z)])
     text = "\n".join(p.text for p in Document(str(out)).paragraphs)
     assert "iPhone extraction" in text
 
