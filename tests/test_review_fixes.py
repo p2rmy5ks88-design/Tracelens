@@ -1,11 +1,9 @@
 """Regression tests for findings from the final independent review."""
-import io
 import os
 import shutil
 import struct
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 
@@ -62,8 +60,9 @@ def test_carve_truncated_then_intact(tmp_path, corpus):
     found = carve(s, tmp_path / "o")
     s.close()
     import hashlib
-    assert hashlib.sha256(b).hexdigest() in {f.sha256 for f in found}
-    assert any(f.offset == b_off and f.complete for f in found)
+    diag = [(f.offset, f.length, f.complete, f.sha256[:12]) for f in found]
+    assert hashlib.sha256(b).hexdigest() in {f.sha256 for f in found}, (b_off, len(b), hashlib.sha256(b).hexdigest()[:12], diag)
+    assert any(f.offset == b_off and f.complete for f in found), diag
 
 
 # ---- C3: output folder on the source disk must be refused
@@ -103,10 +102,14 @@ if sys.platform == "win32":
     c = PMC(); c.cb = ctypes.sizeof(PMC)
     ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.windll.kernel32.GetCurrentProcess(), ctypes.byref(c), c.cb)
     print(c.PeakWorkingSetSize // (1024 * 1024))
+elif sys.platform.startswith("linux"):
+    # VmHWM is this process's own peak; ru_maxrss would include the forking parent's peak (kept across exec)
+    for line in open("/proc/self/status"):
+        if line.startswith("VmHWM:"):
+            print(int(line.split()[1]) // 1024)
 else:
     import resource
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    print(peak // (1024 * 1024) if sys.platform == "darwin" else peak // 1024)
+    print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // (1024 * 1024))
 """
 
 
@@ -200,7 +203,7 @@ def test_quicktime_dates_are_utc(tmp_path):
 
 # ---- I7: one bad file does not abort a batch
 def test_cli_batch_continues(monkeypatch, corpus, tmp_path):
-    import tracelens.examine as ex
+    import tracelens.batch as ex  # the CLI batch runs through tracelens.batch since 0.2
     from tracelens import cli
     real = ex.examine
 

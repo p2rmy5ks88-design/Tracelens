@@ -51,7 +51,7 @@ class FindingRow(QFrame):
             g.setHorizontalSpacing(16)
             for i, (k, v) in enumerate(ev.items()):
                 g.addWidget(label(k.replace("_", " "), "muted"), i, 0, Qt.AlignTop)
-                vl = label(str(v), wrap=True, select=True)
+                vl = label("\n".join(map(str, v)) if isinstance(v, (list, tuple)) else str(v), wrap=True, select=True)
                 g.addWidget(vl, i, 1)
             g.setColumnStretch(1, 1)
             b.addLayout(g)

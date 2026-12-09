@@ -61,6 +61,8 @@ jobs:
           if ($sub -ne 2) { Write-Error "TraceLens.exe is not the desktop (GUI) app"; exit 1 }
           dist\TraceLens\tracelens-cli.exe examine smoke.jpg
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          dist\TraceLens\tracelens-cli.exe iphone tests\data\mini_extraction.zip --list
+          if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Smoke test (macOS / Linux)
         if: runner.os != 'Windows'
@@ -69,6 +71,7 @@ jobs:
           if [ -d dist/TraceLens.app ]; then D=dist/TraceLens.app/Contents/MacOS; else D=dist/TraceLens; fi
           test -x "$D/TraceLens" && test -x "$D/tracelens-cli"
           "$D/tracelens-cli" examine smoke.jpg
+          "$D/tracelens-cli" iphone tests/data/mini_extraction.zip --list
 
       - name: Package (Windows)
         if: runner.os == 'Windows'

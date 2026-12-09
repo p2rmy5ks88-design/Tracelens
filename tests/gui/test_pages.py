@@ -1,6 +1,5 @@
 import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from pathlib import Path
 import pytest
 
 
@@ -14,7 +13,7 @@ def window(qtbot, tmp_path):
 
 
 def test_all_pages_present(window):
-    assert list(window.pages) == ["Examine", "Recover", "Cases", "Reports", "Settings"]
+    assert list(window.pages) == ["Examine", "Compare", "Recover", "iPhone", "Cases", "Reports", "Settings"]
 
 
 def test_recover_runs_on_raw_image(qtbot, window, corpus, tmp_path):

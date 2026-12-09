@@ -34,6 +34,13 @@ def main():
             app.processEvents()
             name = w.examine_page.tabs.tabText(i).lower().replace(" ", "_")
             w.grab().save(str(out / f"examine_{name}_{mode}.png"))
+        done2 = []
+        w.examine_page.batch_view.finished.connect(lambda n: done2.append(n))
+        w.examine_page.examine_paths([img.parent])
+        while not done2:
+            app.processEvents()
+        app.processEvents()
+        w.grab().save(str(out / f"batch_{mode}.png"))
         for name in ("Recover", "Cases", "Reports", "Settings"):
             if name in w.pages:
                 w.show_page(name)

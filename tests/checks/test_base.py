@@ -1,4 +1,4 @@
-from tracelens.checks.base import Check, register, run_checks, all_checks, CHECK_ORDER, _REGISTRY
+from tracelens.checks.base import run_checks, all_checks, CHECK_ORDER, _REGISTRY
 from tracelens.core.models import Status, Strength
 from .helpers import ctx_for
 

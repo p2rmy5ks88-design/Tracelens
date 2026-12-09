@@ -10,10 +10,7 @@ import tempfile
 from pathlib import Path
 
 from . import __version__
-from .core.models import Status
 
-IMAGE_EXT = {".jpg", ".jpeg", ".jpe", ".png", ".gif", ".bmp", ".tif", ".tiff", ".webp", ".heic", ".heif",
-             ".avif", ".dng", ".cr2", ".cr3", ".nef", ".arw", ".orf", ".rw2", ".raf", ".mp4", ".mov"}
 
 
 def _print_result(r) -> None:
@@ -80,30 +77,28 @@ def cmd_examine(a) -> int:
 
 
 def cmd_batch(a) -> int:
-    from .examine import examine
+    from .batch import expand_inputs, run_batch
     from .metadata.exiftool import ExifTool
     folder = Path(a.folder)
     if not folder.is_dir():
         print(f"error: {folder} is not a folder", file=sys.stderr)
         return 1
     case = _open_case(a.case)
-    files = sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXT)
-    rows = []
-    with ExifTool() as et:
-        for p in files:
-            try:
-                r = examine(p, et, _workdir(case), audit=case.audit if case else None)
-            except Exception as e:  # record the failure and continue with the next file
-                rows.append([str(p), "", "", "ERROR", f"{type(e).__name__}: {e}"])
-                print(f"    ERROR {p}: {e}")
-                continue
-            if case:
-                case.add_result(r)
-            worst = max(r.findings, key=lambda f: f.status.severity)
-            rows.append([str(p), r.item.hashes.sha256, r.attention_count, worst.status.value, worst.title])
-            print(f"{r.attention_count:>2}  {worst.status.value:<24} {p}")
+    files = expand_inputs([folder])
     if a.csv:
         _safe_output(Path(a.csv), files)
+    rows = []
+    with ExifTool() as et:
+        for row in run_batch(files, et, _workdir(case), case=case):
+            if row.result is None:
+                rows.append([str(row.path), "", "", "ERROR", row.error])
+                print(f"    ERROR {row.path}: {row.error}")
+                continue
+            r = row.result
+            worst = max(r.findings, key=lambda f: f.status.severity)
+            rows.append([str(row.path), r.item.hashes.sha256, r.attention_count, worst.status.value, worst.title])
+            print(f"{r.attention_count:>2}  {worst.status.value:<24} {row.path}")
+    if a.csv:
         with open(a.csv, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(["file", "sha256", "attention", "worst_status", "worst_finding"])
@@ -167,15 +162,105 @@ def cmd_report(a) -> int:
 
 def cmd_compare(a) -> int:
     from .compare import compare_metadata
+    from .compare.relate import TIER_TEXT, compare_images
     from .metadata.exiftool import ExifTool
     from .metadata.meta import Metadata
+    import tempfile as _tf
+    work = Path(_tf.mkdtemp(prefix="tracelens_cmp_"))
     with ExifTool() as et:
         ma, mb = Metadata(et.read(Path(a.a))), Metadata(et.read(Path(a.b)))
+        c = compare_images(Path(a.a), Path(a.b), et, work)
+    print(TIER_TEXT[c.tier])
+    for f in c.findings:
+        print(f"[{f.status.value}] {f.title}: {f.summary}")
     diffs = compare_metadata(ma, mb)
-    print(f"{'Tag':<45} {Path(a.a).name:<35} {Path(a.b).name}")
+    print(f"\n{'Tag':<45} {Path(a.a).name:<35} {Path(a.b).name}")
     for k, x, y in diffs:
         print(f"{k:<45} {str(x if x is not None else '—')[:35]:<35} {str(y if y is not None else '—')[:60]}")
-    print(f"\n{len(diffs)} differences")
+    print(f"\n{len(diffs)} metadata differences")
+    if a.report:
+        from .report.model import ReportOptions, build_report_model
+        out = Path(a.report)
+        _safe_output(out, [a.a, a.b])
+        model = build_report_model([], ReportOptions(), None)
+        model.comparisons = [c]
+        if out.suffix.lower() == ".docx":
+            from .report.docx import write_docx
+            write_docx(model, out)
+        else:
+            from .report.pdf import write_pdf
+            write_pdf(model, out)
+        print(f"Report written to {out}")
+    return 0
+
+
+def cmd_find_source(a) -> int:
+    from .batch import expand_inputs
+    from .compare.find_source import find_source
+    pool = [p for p in expand_inputs([Path(a.pool)]) if p.resolve() != Path(a.suspect).resolve()]
+    res = find_source(Path(a.suspect), pool, top=a.top)
+    print(f"{'#':>2} {'File':<40} {'Score':>6} {'Hash distance':>14}  Alignment")
+    for i, m in enumerate(res, 1):
+        al = (f"x={m.alignment.x} y={m.alignment.y} {m.alignment.w}x{m.alignment.h} conf {m.alignment.confidence:.2f}"
+              if m.alignment else "not aligned")
+        print(f"{i:>2} {m.path.name:<40} {m.score:>6.2f} {m.distance:>14}  {al}")
+    return 0
+
+
+def cmd_iphone(a) -> int:
+    from .extraction.container import open_container
+    from .extraction.locate import ios_version
+    from .metadata.exiftool import ExifTool
+    case = _open_case(a.case)
+    work = _workdir(case)
+    src = Path(a.source)
+    c = open_container(src, work / "extraction_index")
+    ios = ios_version(c)
+    audit = case.audit if case else None
+    print(f"{src.name}  ({c.kind})  iOS {ios or 'version not found'}")
+    from .extraction import open_all
+    libs = open_all(c, work, audit, ios)
+    for ref, lib, rep in libs:
+        if rep:
+            k = rep.counts
+            print(f"  {ref.name} [{ref.kind}]: {lib.count()} assets, present {k['present']}, "
+                  f"not in extraction {k['missing']}, orphans {k['orphan']}  (code table iOS {lib.major}, "
+                  f"{lib.version_method})")
+        else:
+            print(f"  {ref.name} [{ref.kind}]: {lib.message}")
+    if not libs:
+        print("  No Photos.sqlite library found.")
+    examined = []
+    if a.examine_all:
+        from .extraction.bulk import examine_links
+        links = [l for _, _, rep in libs for l in (rep.links if rep else []) if l.status == "present"]
+
+        def show(r):
+            if case:
+                case.add_result(r)
+            print(f"{r.attention_count:>2}  {r.item.origin['member']}")
+        with ExifTool() as et:
+            examined, errors = examine_links(c, links, et, work, audit=audit, on_result=show)
+        for e in errors:
+            print(f" !  {e.member}: {e.error}")
+        print(f"\n{len(examined)} assets examined" + (f", {len(errors)} could not be read" if errors else ""))
+    if a.report:
+        from .report.model import ReportOptions, build_report_model
+        from .report.sections import iphone_summary
+        out = Path(a.report)
+        model = build_report_model(examined, ReportOptions(case_number=case.case_number if case else "",
+                                                           examiner=case.examiner if case else ""), audit)
+        from .extraction.container import container_hash
+        h = container_hash(src) if src.is_file() else None
+        model.iphone = iphone_summary(src, c.kind, ios, libs, h)
+        if out.suffix.lower() == ".docx":
+            from .report.docx import write_docx
+            write_docx(model, out)
+        else:
+            from .report.pdf import write_pdf
+            write_pdf(model, out)
+        print(f"Report written to {out}")
+    c.close()
     return 0
 
 
@@ -208,10 +293,23 @@ def build_parser() -> argparse.ArgumentParser:
     rp.add_argument("--examiner")
     rp.add_argument("--case-number")
     rp.set_defaults(func=cmd_report)
-    c = sub.add_parser("compare", help="compare metadata of two files")
+    c = sub.add_parser("compare", help="compare two images (pictures and metadata)")
     c.add_argument("a")
     c.add_argument("b")
+    c.add_argument("--report", help="write a PDF or DOCX report of the comparison")
     c.set_defaults(func=cmd_compare)
+    ip = sub.add_parser("iphone", help="open an iPhone extraction (ZIP, TAR, UFDR or folder)")
+    ip.add_argument("source")
+    ip.add_argument("--case")
+    ip.add_argument("--list", action="store_true", help="list libraries and counts (default)")
+    ip.add_argument("--examine-all", action="store_true", help="examine every asset whose file is present")
+    ip.add_argument("--report", help="write a PDF or DOCX report")
+    ip.set_defaults(func=cmd_iphone)
+    fs = sub.add_parser("find-source", help="find the probable source of an image in a folder")
+    fs.add_argument("suspect")
+    fs.add_argument("pool")
+    fs.add_argument("--top", type=int, default=20)
+    fs.set_defaults(func=cmd_find_source)
     return p
 
 

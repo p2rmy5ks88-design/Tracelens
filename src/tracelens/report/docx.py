@@ -11,6 +11,7 @@ from docx.oxml.ns import qn
 from docx.shared import Mm, Pt, RGBColor
 
 from .model import STATUS_RGB, ReportModel, check_output_path
+from .sections import batch_rows, comparison_content, iphone_rows
 
 
 def _shade(cell, hex_rgb: str) -> None:
@@ -61,6 +62,10 @@ def write_docx(model: ReportModel, out: Path) -> Path:
                  ["Report generated (UTC)", model.generated.strftime("%Y-%m-%d %H:%M:%S")],
                  ["Tools", ", ".join(f"{k} {v}" for k, v in model.tool_versions.items())],
                  ["Items examined", str(len(model.items))]], [50, 124], header=False, size=9)
+    if model.iphone:
+        doc.add_heading("iPhone extraction", 1)
+        _table(doc, iphone_rows(model), [50, 124], header=False, size=9)
+        _table(doc, model.iphone["libraries"], size=8)
     doc.add_heading("Evidence and hashes", 1)
     rows = [["File", "Type / size", "Hashes", "Re-verified"]]
     for e in model.evidence:
@@ -68,12 +73,35 @@ def write_docx(model: ReportModel, out: Path) -> Path:
                      f"MD5 {e['md5']}\nSHA-1 {e['sha1']}\nSHA-256 {e['sha256']}",
                      "Yes — hash verified" if e["verified"] else "NO — file changed or missing"])
     _table(doc, rows, [35, 25, 90, 24])
-    doc.add_heading("Summary", 1)
-    rows = [["File", "Findings needing attention", "Device", "Original time", "Location"]]
-    for it in model.items:
-        sm = it.summary
-        rows.append([it.name, str(sm["attention"]), sm["device"], sm["original_time"], sm["location"]])
-    _table(doc, rows)
+    if len(model.items) > 1:
+        doc.add_heading("Batch summary", 1)
+        _table(doc, batch_rows(model))
+    elif model.items:
+        doc.add_heading("Summary", 1)
+        rows = [["File", "Findings needing attention", "Device", "Original time", "Location"]]
+        for it in model.items:
+            sm = it.summary
+            rows.append([it.name, str(sm["attention"]), sm["device"], sm["original_time"], sm["location"]])
+        _table(doc, rows)
+    for c in model.comparisons:
+        cc = comparison_content(c)
+        doc.add_page_break()
+        doc.add_heading(cc["title"], 1)
+        doc.add_paragraph(cc["tier"])
+        _table(doc, [["Status", "Strength", "Finding", "Summary"]] + cc["findings"])
+        doc.add_heading("Alignment", 2)
+        doc.add_paragraph(cc["alignment"])
+        if len(cc["regions"]) > 1:
+            doc.add_heading("Changed regions", 2)
+            _table(doc, cc["regions"])
+        doc.add_heading("Hashes", 2)
+        _table(doc, cc["hashes"])
+        if cc["figure"]:
+            doc.add_picture(str(cc["figure"]), width=Mm(170))
+            cp = doc.add_paragraph()
+            cr = cp.add_run("Difference heat map (changed regions boxed)")
+            cr.italic = True
+            cr.font.size = Pt(8)
     for it in model.items:
         doc.add_page_break()
         doc.add_heading(f"Findings — {it.name}", 1)

@@ -19,6 +19,7 @@ from ..widgets.hex_view import LIMIT, HexView
 from ..widgets.metadata_table import MetadataTable
 from ..widgets.summary_card import SummaryCard
 from ..widgets.tables import simple_table
+from .batch_view import BatchView
 from ..workers import Task
 
 EDIT_CHECKS = ("structure", "software", "quantization", "double_jpeg", "c2pa", "integrity", "thumbnail")
@@ -40,8 +41,12 @@ def _load_preview(path: Path) -> QImage | None:
         return None
 
 
-def _run_exam(services, path: Path):
-    r = examine(path, services.exiftool, services.workdir, audit=services.audit)
+def _run_exam(services, path: Path, **kw):
+    r = examine(path, services.exiftool, services.workdir, audit=services.audit, **kw)
+    return _payload_for(services, r)
+
+
+def _payload_for(services, r):
     text = services.exiftool.read_text(r.item.path)
     with open(r.item.path, "rb") as f:
         head = f.read(LIMIT)
@@ -91,6 +96,10 @@ class ExaminePage(QWidget):
         rl = QVBoxLayout(res)
         rl.setContentsMargins(0, 0, 0, 0)
         top = QHBoxLayout()
+        self.back_btn = QPushButton("Back to batch")
+        self.back_btn.setVisible(False)
+        self.back_btn.clicked.connect(self.show_batch)
+        top.addWidget(self.back_btn)
         top.addWidget(label("Examine", "muted"))
         top.addStretch()
         another = QPushButton("Examine another file…")
@@ -113,11 +122,12 @@ class ExaminePage(QWidget):
         self.device = QWidget()
         self.location = QWidget()
         self.edits = QWidget()
+        self.origin_tab = QWidget()
         self.analysis = QWidget()
         self.metadata_table = MetadataTable()
         self.hex_view = HexView()
         for w, name in ((self.overview, "Overview"), (self.timeline, "Timeline"), (self.device, "Device"),
-                        (self.location, "Location"), (self.edits, "Edits and integrity"),
+                        (self.location, "Location"), (self.edits, "Edits and integrity"), (self.origin_tab, "Origin"),
                         (self.analysis, "Image analysis"), (self.metadata_table, "All metadata"),
                         (self.hex_view, "Hex")):
             if w in (self.metadata_table, self.hex_view):
@@ -126,6 +136,14 @@ class ExaminePage(QWidget):
                 QVBoxLayout(w).setContentsMargins(0, 8, 0, 0)
                 self.tabs.addTab(w, name)
         self.stack.addWidget(res)
+        self.batch_page = page_widget()
+        bl2 = QVBoxLayout(self.batch_page)
+        bl2.setContentsMargins(0, 0, 0, 0)
+        self.batch_view = BatchView(services)
+        self.batch_view.open_result.connect(self.show_existing)
+        bl2.addWidget(self.batch_view)
+        self.stack.addWidget(self.batch_page)
+        self._from_batch = False
         self.setAcceptDrops(True)
 
     # --- drag and drop anywhere on the page
@@ -138,14 +156,43 @@ class ExaminePage(QWidget):
         self._files([p for p in paths if p.is_file()])
 
     def _files(self, paths: list[Path]):
-        if paths:
-            self.examine_path(paths[0])
+        self.examine_paths(paths)
 
-    def examine_path(self, path: Path):
+    def examine_paths(self, paths: list[Path]):
+        """One file opens the detail view; several files or any folder open the batch view."""
+        paths = [Path(p) for p in paths]
+        if not paths:
+            return
+        if len(paths) == 1 and paths[0].is_file():
+            self._from_batch = False
+            self.back_btn.setVisible(False)
+            self.examine_path(paths[0])
+            return
+        self.stack.setCurrentWidget(self.batch_page)
+        self.batch_view.start(paths)
+
+    def show_batch(self):
+        self.back_btn.setVisible(False)
+        self.stack.setCurrentWidget(self.batch_page)
+
+    def show_existing(self, result):
+        """Show an already-examined result without re-running the checks."""
+        self._from_batch = True
+        self.busy_label.setText(f"Opening {result.item.path.name}…")
+        self.stack.setCurrentIndex(1)
+        t = Task(_payload_for, self.services, result)
+        t.signals.finished.connect(self._done)
+        t.signals.failed.connect(self._failed)
+        self._task = t
+        self.services.run(t)
+
+    def examine_path(self, path: Path, **kw):
+        """kw: asset, link_method, origin (when the file comes from an iPhone extraction)."""
+        self._from_batch = False
         self.busy_label.setText(f"Examining {Path(path).name}…  hashing, reading metadata, running checks")
         self.stack.setCurrentIndex(1)
         self.busy.emit(True)
-        t = Task(_run_exam, self.services, Path(path))
+        t = Task(_run_exam, self.services, Path(path), **kw)
         t.signals.finished.connect(self._done)
         t.signals.failed.connect(self._failed)
         self._task = t
@@ -160,11 +207,13 @@ class ExaminePage(QWidget):
         self.busy.emit(False)
         r = payload["result"]
         self.result = r
-        self.services.remember(r)
+        if not self._from_batch:
+            self.services.remember(r)
         self.summary.set_result(r, payload["preview"], payload["verified"])
         self._fill(r, payload)
         self.stack.setCurrentIndex(2)
         self.tabs.setCurrentIndex(0)
+        self.back_btn.setVisible(self._from_batch)
         self.result_ready.emit(r)
 
     def show_result(self, r):
@@ -197,11 +246,19 @@ class ExaminePage(QWidget):
 
     def _fill(self, r, payload):
         fs = r.findings
-        for w in (self.overview, self.timeline, self.device, self.location, self.edits, self.analysis):
+        for w in (self.overview, self.timeline, self.device, self.location, self.edits, self.origin_tab,
+                  self.analysis):
             self._clear(w)
         sc, self._rows = self._rows_widget(fs, expand_first=True)
         self.overview.layout().addWidget(sc)
         tl = next((f.evidence.get("timeline") for f in fs if f.check_id == "timestamps"), None) or []
+        expl = [f for f in fs if f.check_id == "time_explain"]
+        if expl:
+            self.timeline.layout().addWidget(label("Possible explanations", "h2"))
+            self.timeline.layout().addWidget(label("Ranked by the strength of the evidence. Each lists what supports "
+                                                   "it and what speaks against it.", "muted"))
+            for i, f in enumerate(expl):
+                self.timeline.layout().addWidget(FindingRow(f, expanded=i == 0))
         if tl:
             self.timeline.layout().addWidget(simple_table(["Source", "Tag", "Date and time"],
                                                           [[x["source"], x["tag"], x["value_iso"]] for x in tl]))
@@ -253,6 +310,10 @@ class ExaminePage(QWidget):
         self.location.layout().addWidget(sc, 1)
         sc, _ = self._rows_widget([f for f in fs if f.check_id in EDIT_CHECKS])
         self.edits.layout().addWidget(sc)
+        self.origin_tab.layout().addWidget(label("Indicators of how this file arrived. Each names its source; "
+                                                 "none is proof on its own.", "muted", wrap=True))
+        sc, _ = self._rows_widget([f for f in fs if f.check_id in ("origin", "photos_db")])
+        self.origin_tab.layout().addWidget(sc)
         inner = QWidget()
         v = QVBoxLayout(inner)
         any_fig = False

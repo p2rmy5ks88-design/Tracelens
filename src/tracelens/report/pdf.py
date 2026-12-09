@@ -14,6 +14,7 @@ from reportlab.platypus import (Image, KeepTogether, PageBreak, Paragraph, Simpl
                                 Table, TableStyle)
 
 from .model import STATUS_RGB, ReportModel, check_output_path
+from .sections import batch_rows, comparison_content, iphone_rows
 
 ACCENT = colors.HexColor("#3B6EF5")
 GRID = colors.HexColor("#D5DAE3")
@@ -77,6 +78,11 @@ def write_pdf(model: ReportModel, out: Path) -> Path:
                   ["Tools", ", ".join(f"{k} {v}" for k, v in model.tool_versions.items())],
                   ["Items examined", str(len(model.items))]], [45 * mm, W - 45 * mm], st, header=False),
           Spacer(1, 8)]
+    if model.iphone:
+        s.append(_p("iPhone extraction", st["h1"]))
+        s.append(_table(iphone_rows(model), [45 * mm, W - 45 * mm], st, header=False))
+        s.append(Spacer(1, 4))
+        s.append(_table(model.iphone["libraries"], [W / 8] * 8, st))
     s.append(_p("Evidence and hashes", st["h1"]))
     rows = [["File", "Type / size", "Hashes", "Re-verified"]]
     for e in model.evidence:
@@ -84,12 +90,28 @@ def write_pdf(model: ReportModel, out: Path) -> Path:
                      f"MD5 {e['md5']}\nSHA-1 {e['sha1']}\nSHA-256 {e['sha256']}",
                      "Yes — hash verified" if e["verified"] else "NO — file changed or missing"])
     s.append(_table(rows, [35 * mm, 25 * mm, W - 85 * mm, 25 * mm], st))
-    s.append(_p("Summary", st["h1"]))
-    rows = [["File", "Findings needing attention", "Device", "Original time", "Location"]]
-    for it in model.items:
-        sm = it.summary
-        rows.append([it.name, str(sm["attention"]), sm["device"], sm["original_time"], sm["location"]])
-    s.append(_table(rows, [35 * mm, 25 * mm, 40 * mm, 35 * mm, W - 135 * mm], st))
+    if len(model.items) > 1:
+        s.append(_p("Batch summary", st["h1"]))
+        s.append(_table(batch_rows(model), [32 * mm, 14 * mm, 32 * mm, 30 * mm, 18 * mm, W - 126 * mm], st))
+    elif model.items:
+        s.append(_p("Summary", st["h1"]))
+        rows = [["File", "Findings needing attention", "Device", "Original time", "Location"]]
+        for it in model.items:
+            sm = it.summary
+            rows.append([it.name, str(sm["attention"]), sm["device"], sm["original_time"], sm["location"]])
+        s.append(_table(rows, [35 * mm, 25 * mm, 40 * mm, 35 * mm, W - 135 * mm], st))
+    for c in model.comparisons:
+        cc = comparison_content(c)
+        s += [PageBreak(), _p(cc["title"], st["h1"]), _p(cc["tier"], st["body"]), Spacer(1, 4),
+              _table([["Status", "Strength", "Finding", "Summary"]] + cc["findings"],
+                     [26 * mm, 18 * mm, 40 * mm, W - 84 * mm], st),
+              _p("Alignment", st["h2"]), _p(cc["alignment"], st["body"])]
+        if len(cc["regions"]) > 1:
+            s += [_p("Changed regions", st["h2"]), _table(cc["regions"], [W / 6] * 6, st)]
+        s += [_p("Hashes", st["h2"]), _table(cc["hashes"], [20 * mm, W - 20 * mm], st)]
+        if cc["figure"]:
+            s += [Spacer(1, 6), Image(str(cc["figure"]), width=W, height=80 * mm, kind="proportional"),
+                  _p("Difference heat map (changed regions boxed)", st["small"])]
     for it in model.items:
         s += [PageBreak(), _p(f"Findings — {it.name}", st["h1"]),
               _p(f"SHA-256 {it.sha256}", st["small"]), Spacer(1, 4)]

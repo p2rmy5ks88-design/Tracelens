@@ -65,3 +65,16 @@ def test_cli_missing_file_error(tmp_path):
 def test_cli_singular_wording(corpus):
     r = cli("examine", corpus["camera_jpeg"])
     assert "1 finding needs attention" in r.stdout
+
+
+def test_cli_iphone_list_and_examine(corpus, tmp_path):
+    from tests.extraction.iphone_fixture import build_extraction
+    z = build_extraction(tmp_path, corpus["camera_jpeg"].read_bytes())
+    r = cli("iphone", z, "--list")
+    assert r.returncode == 0, r.stderr
+    assert "iOS 17.5.1" in r.stdout and "Photo library" in r.stdout and "Syndication" in r.stdout
+    assert "present 1" in r.stdout and "not in extraction 2" in r.stdout
+    case = tmp_path / "case"
+    r = cli("iphone", z, "--case", case, "--examine-all")
+    assert r.returncode == 0, r.stderr
+    assert "examined" in r.stdout

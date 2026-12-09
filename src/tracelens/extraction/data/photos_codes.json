@@ -1,0 +1,353 @@
+{
+ "14": {
+  "ZADDITIONALASSETATTRIBUTES.ZIMPORTEDBY": {
+   "0": "Cloud other",
+   "1": "Native back camera",
+   "12": "Shared with you syndication library",
+   "2": "Native front camera",
+   "3": "Third party app",
+   "5": "Photobooth library asset",
+   "6": "Third party app",
+   "7": "Icloud share link cmmasset",
+   "8": "System package app",
+   "9": "Native app"
+  },
+  "ZASSET.ZCLOUDLOCALSTATE": {
+   "0": "Icldphotos on=asset in album conv or icldphotos off=asset not synced",
+   "1": "Icldphotos on=asset can be or has been synced with icloud"
+  },
+  "ZASSET.ZFAVORITE": {
+   "0": "Asset not favorite",
+   "1": "Asset favorite"
+  },
+  "ZASSET.ZHIDDEN": {
+   "0": "Asset not hidden",
+   "1": "Asset hidden"
+  },
+  "ZASSET.ZKIND": {
+   "0": "Photo",
+   "1": "Video"
+  },
+  "ZASSET.ZKINDSUBTYPE": {
+   "0": "Still photo",
+   "10": "Springboard screenshot",
+   "100": "Video",
+   "101": "Slow mo video",
+   "102": "Time lapse video",
+   "103": "Replay screen recording",
+   "2": "Live photo"
+  },
+  "ZASSET.ZSAVEDASSETTYPE": {
+   "0": "Saved via other source",
+   "12": "Shared with you syndicaion library asset auto display in lpl",
+   "3": "Lplps asset or swyps asset noauto display",
+   "4": "Photo cloud sharing data asset",
+   "5": "Photobooth photo library asset",
+   "6": "Cloud photo library asset",
+   "8": "Icloudlink cloudmastermomentasset"
+  },
+  "ZASSET.ZTRASHEDSTATE": {
+   "0": "Asset not in trash recently deleted",
+   "1": "Asset in trash recently deleted"
+  }
+ },
+ "15": {
+  "ZADDITIONALASSETATTRIBUTES.ZIMPORTEDBY": {
+   "0": "Cloud other",
+   "1": "Native back camera",
+   "12": "Shared with you syndication library",
+   "2": "Native front camera",
+   "3": "Third party app",
+   "5": "Photobooth library asset",
+   "6": "Third party app",
+   "7": "Icloud share link cmmasset",
+   "8": "System package app",
+   "9": "Native app"
+  },
+  "ZASSET.ZCLOUDLOCALSTATE": {
+   "0": "Icldphotos on=asset in album conv or icldphotos off=asset not synced",
+   "1": "Icldphotos on=asset can be or has been synced with icloud"
+  },
+  "ZASSET.ZFAVORITE": {
+   "0": "Asset not favorite",
+   "1": "Asset favorite"
+  },
+  "ZASSET.ZHIDDEN": {
+   "0": "Asset not hidden",
+   "1": "Asset hidden"
+  },
+  "ZASSET.ZKIND": {
+   "0": "Photo",
+   "1": "Video"
+  },
+  "ZASSET.ZKINDSUBTYPE": {
+   "0": "Still photo",
+   "10": "Springboard screenshot",
+   "100": "Video",
+   "101": "Slow mo video",
+   "102": "Time lapse video",
+   "103": "Replay screen recording",
+   "2": "Live photo"
+  },
+  "ZASSET.ZSAVEDASSETTYPE": {
+   "0": "Saved via other source",
+   "12": "Shared with you syndicaion library asset auto display in lpl",
+   "3": "Lplps asset or swyps asset noauto display",
+   "4": "Photo cloud sharing data asset",
+   "5": "Photobooth photo library asset",
+   "6": "Cloud photo library asset",
+   "8": "Icloudlink cloudmastermomentasset"
+  },
+  "ZASSET.ZSYNDICATIONSTATE": {
+   "0": "Lplps n/a or sywps received shared with you syndication asset",
+   "1": "Swyps sent shared with you syndication asset",
+   "10": "Swyps manually saved shared with you syndication asset user deleted from lpl",
+   "2": "Swyps manually saved shared with you syndication asset",
+   "8": "Swyps linked asset was visible on device user deleted link"
+  },
+  "ZASSET.ZTRASHEDSTATE": {
+   "0": "Asset not in trash recently deleted",
+   "1": "Asset in trash recently deleted"
+  }
+ },
+ "16": {
+  "ZADDITIONALASSETATTRIBUTES.ZIMPORTEDBY": {
+   "0": "Cloud other",
+   "1": "Native back camera",
+   "12": "Shared with you syndication library",
+   "2": "Native front camera",
+   "3": "Third party app",
+   "5": "Photobooth library asset",
+   "6": "Third party app",
+   "7": "Icloud share link cmmasset",
+   "8": "System package app",
+   "9": "Native app"
+  },
+  "ZASSET.ZCLOUDLOCALSTATE": {
+   "0": "Icldphotos on=asset in album conv or icldphotos off=asset not synced",
+   "1": "Icldphotos on=asset can be or has been synced with icloud"
+  },
+  "ZASSET.ZFAVORITE": {
+   "0": "Asset not favorite",
+   "1": "Asset favorite"
+  },
+  "ZASSET.ZHIDDEN": {
+   "0": "Asset not hidden",
+   "1": "Asset hidden"
+  },
+  "ZASSET.ZKIND": {
+   "0": "Photo",
+   "1": "Video"
+  },
+  "ZASSET.ZKINDSUBTYPE": {
+   "0": "Still photo",
+   "10": "Springboard screenshot",
+   "100": "Video",
+   "101": "Slow mo video",
+   "102": "Time lapse video",
+   "103": "Replay screen recording",
+   "2": "Live photo"
+  },
+  "ZASSET.ZSAVEDASSETTYPE": {
+   "0": "Saved via other source",
+   "12": "Shared with you syndicaion library asset auto display in lpl",
+   "3": "Lplps asset or swyps asset noauto display",
+   "4": "Photo cloud sharing data asset",
+   "5": "Photobooth photo library asset",
+   "6": "Cloud photo library asset",
+   "8": "Icloudlink cloudmastermomentasset"
+  },
+  "ZASSET.ZSYNDICATIONSTATE": {
+   "0": "Lplps n/a or sywps received shared with you syndication asset",
+   "1": "Swyps sent shared with you syndication asset",
+   "10": "Swyps manually saved shared with you syndication asset user deleted from lpl",
+   "2": "Swyps manually saved shared with you syndication asset",
+   "8": "Swyps linked asset was visible on device user deleted link"
+  },
+  "ZASSET.ZTRASHEDSTATE": {
+   "0": "Asset not in trash recently deleted",
+   "1": "Asset in trash recently deleted"
+  }
+ },
+ "17": {
+  "ZADDITIONALASSETATTRIBUTES.ZIMPORTEDBY": {
+   "0": "Cloud other",
+   "1": "Native back camera",
+   "12": "Shared with you syndication library",
+   "2": "Native front camera",
+   "3": "Third party app",
+   "5": "Photobooth library asset",
+   "6": "Third party app",
+   "7": "Icloud share link cmmasset",
+   "8": "System package app",
+   "9": "Native app"
+  },
+  "ZASSET.ZCLOUDLOCALSTATE": {
+   "0": "Icldphotos on=asset in album conv or icldphotos off=asset not synced",
+   "1": "Icldphotos on=asset can be or has been synced with icloud"
+  },
+  "ZASSET.ZFAVORITE": {
+   "0": "Asset not favorite",
+   "1": "Asset favorite"
+  },
+  "ZASSET.ZHIDDEN": {
+   "0": "Asset not hidden",
+   "1": "Asset hidden"
+  },
+  "ZASSET.ZKIND": {
+   "0": "Photo",
+   "1": "Video"
+  },
+  "ZASSET.ZKINDSUBTYPE": {
+   "0": "Still photo",
+   "1": "Paorama",
+   "10": "Springboard screenshot",
+   "100": "Video",
+   "101": "Slow mo video",
+   "102": "Time lapse video",
+   "103": "Replay screen recording",
+   "2": "Live photo"
+  },
+  "ZASSET.ZSAVEDASSETTYPE": {
+   "0": "Saved via other source",
+   "12": "Shared with you library shared with you asset auto display in cameraroll",
+   "3": "Main library asset or shared with you library asset noauto display",
+   "4": "Photo cloud sharing data asset",
+   "5": "Photobooth photo library asset",
+   "6": "Cloud photo library asset",
+   "8": "Icloudlink cloudmastermomentasset"
+  },
+  "ZASSET.ZSYNDICATIONSTATE": {
+   "0": "Main library n/a or shared with you library received shared with you syndication asset",
+   "1": "Shared with you library sent shared with you syndication asset",
+   "10": "Shared with you library manually saved shared with you syndication asset user deleted from lpl",
+   "2": "Shared with you library manually saved shared with you syndication asset",
+   "8": "Shared with you library linked asset was visible on device user deleted link"
+  },
+  "ZASSET.ZTRASHEDSTATE": {
+   "0": "Asset not in trash recently deleted",
+   "1": "Asset in trash recently deleted"
+  }
+ },
+ "18": {
+  "ZADDITIONALASSETATTRIBUTES.ZIMPORTEDBY": {
+   "0": "Cloud other",
+   "1": "Native back camera",
+   "12": "Shared with you syndication library",
+   "2": "Native front camera",
+   "3": "Third party app",
+   "5": "Photobooth library asset",
+   "6": "Third party app",
+   "7": "Icloud share link cmmasset",
+   "8": "System package app",
+   "9": "Native app"
+  },
+  "ZASSET.ZCLOUDLOCALSTATE": {
+   "0": "Icldphotos on=asset in album conv or icldphotos off=asset not synced",
+   "1": "Icldphotos on=asset can be or has been synced with icloud"
+  },
+  "ZASSET.ZFAVORITE": {
+   "0": "Asset not favorite",
+   "1": "Asset favorite"
+  },
+  "ZASSET.ZHIDDEN": {
+   "0": "Asset not hidden",
+   "1": "Asset hidden"
+  },
+  "ZASSET.ZKIND": {
+   "0": "Photo",
+   "1": "Video"
+  },
+  "ZASSET.ZKINDSUBTYPE": {
+   "0": "Still photo",
+   "1": "Paorama",
+   "10": "Springboard screenshot",
+   "100": "Video",
+   "101": "Slow mo video",
+   "102": "Time lapse video",
+   "103": "Replay screen recording",
+   "2": "Live photo"
+  },
+  "ZASSET.ZSAVEDASSETTYPE": {
+   "0": "Saved via other source",
+   "12": "Shared with you library shared with you asset auto display in cameraroll",
+   "3": "Main library asset or shared with you library asset noauto display",
+   "4": "Photo cloud sharing data asset",
+   "5": "Photobooth photo library asset",
+   "6": "Cloud photo library asset",
+   "8": "Icloudlink cloudmastermomentasset"
+  },
+  "ZASSET.ZSYNDICATIONSTATE": {
+   "0": "Main library n/a or shared with you library received shared with you syndication asset",
+   "1": "Shared with you library sent shared with you syndication asset",
+   "10": "Shared with you library manually saved shared with you syndication asset user deleted from lpl",
+   "2": "Shared with you library manually saved shared with you syndication asset",
+   "8": "Shared with you library linked asset was visible on device user deleted link"
+  },
+  "ZASSET.ZTRASHEDSTATE": {
+   "0": "Asset not in trash recently deleted",
+   "1": "Asset in trash recently deleted"
+  }
+ },
+ "26": {
+  "ZADDITIONALASSETATTRIBUTES.ZIMPORTEDBY": {
+   "0": "Cloud other",
+   "1": "Native back camera",
+   "12": "Shared with you syndication library",
+   "2": "Native front camera",
+   "3": "Third party app",
+   "5": "Photobooth library asset",
+   "6": "Third party app",
+   "7": "Icloud share link cmmasset",
+   "8": "System package app",
+   "9": "Native app"
+  },
+  "ZASSET.ZCLOUDLOCALSTATE": {
+   "0": "Icldphotos on=asset in album conv or icldphotos off=asset not synced",
+   "1": "Icldphotos on=asset can be or has been synced with icloud"
+  },
+  "ZASSET.ZFAVORITE": {
+   "0": "Asset not favorite",
+   "1": "Asset favorite"
+  },
+  "ZASSET.ZHIDDEN": {
+   "0": "Asset not hidden",
+   "1": "Asset hidden"
+  },
+  "ZASSET.ZKIND": {
+   "0": "Photo",
+   "1": "Video"
+  },
+  "ZASSET.ZKINDSUBTYPE": {
+   "0": "Still photo",
+   "1": "Paorama",
+   "10": "Springboard screenshot",
+   "100": "Video",
+   "101": "Slow mo video",
+   "102": "Time lapse video",
+   "103": "Replay screen recording",
+   "2": "Live photo"
+  },
+  "ZASSET.ZSAVEDASSETTYPE": {
+   "0": "Saved via other source",
+   "12": "Shared with you library shared with you asset auto display in cameraroll",
+   "3": "Main library asset or shared with you library asset noauto display",
+   "4": "Photo cloud sharing data asset",
+   "5": "Photobooth photo library asset",
+   "6": "Cloud photo library asset",
+   "8": "Icloudlink cloudmastermomentasset"
+  },
+  "ZASSET.ZSYNDICATIONSTATE": {
+   "0": "Main library n/a or shared with you library received shared with you syndication asset",
+   "1": "Shared with you library sent shared with you syndication asset",
+   "10": "Shared with you library manually saved shared with you syndication asset user deleted from lpl",
+   "2": "Shared with you library manually saved shared with you syndication asset",
+   "8": "Shared with you library linked asset was visible on device user deleted link"
+  },
+  "ZASSET.ZTRASHEDSTATE": {
+   "0": "Asset not in trash recently deleted",
+   "1": "Asset in trash recently deleted"
+  }
+ },
+ "_source": "iLEAPP reference queries (commit 6d45e91, MIT licence), based on Scott Koenig's Photos.sqlite research"
+}

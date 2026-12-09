@@ -9,11 +9,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFi
                                QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
-from ...cli import IMAGE_EXT
 from ...core.case import Case
-from ...examine import examine
-from ..workers import Task
-from ..dialogs.compare import CompareDialog
 from ..widgets.common import label
 
 
@@ -161,46 +157,20 @@ class CasesPage(QWidget):
             self.examine_folder(Path(p))
 
     def examine_folder(self, folder: Path):
-        files = sorted(p for p in Path(folder).rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXT)
-        if not files:
-            self.batch_status.setText("No image files found in that folder.")
-            self.batch_done.emit(0)
-            return
-        self.batch_btn.setEnabled(False)
-        s = self.services
-        workdir, audit = s.workdir, s.audit
+        """Runs in the Examine page's batch view; results are saved to the open case as they finish."""
+        page = self.window.examine_page
 
-        def job(progress, cancel):
-            out = []
-            for i, p in enumerate(files):
-                if cancel.is_set():
-                    break
-                try:
-                    out.append(examine(p, s.exiftool, workdir, audit=audit))
-                except Exception:  # skip unreadable files, keep the rest
-                    pass
-                progress(i + 1, len(files), len(out))
-            return out
-
-        t = Task(job, with_progress=True)
-        t.signals.progress.connect(lambda a, b, n: self.batch_status.setText(f"Examining {int(a)} of {int(b)}…"))
-        t.signals.finished.connect(self._batch_finished)
-        t.signals.failed.connect(lambda m: (self.batch_status.setText(m.split("\n")[0]), self.batch_btn.setEnabled(True)))
-        self._batch_task = t
-        s.run(t)
-
-    def _batch_finished(self, results):
-        for r in results:
-            self.services.remember(r)
-        flagged = sum(1 for r in results if r.attention_count)
-        self.batch_status.setText(f"{len(results)} files examined, {flagged} with findings that need attention")
-        self.batch_btn.setEnabled(True)
-        self.refresh()
-        self.batch_done.emit(len(results))
+        def done(n):
+            page.batch_view.finished.disconnect(done)
+            self.refresh()
+            self.batch_done.emit(n)
+        page.batch_view.finished.connect(done)
+        self.window.show_page("Examine")
+        page.examine_paths([Path(folder)])
 
     def _compare(self):
         sel = self._selected()
         if len(sel) != 2:
             QMessageBox.information(self, "Select two files", "Select exactly two files to compare (Ctrl/Cmd-click).")
             return
-        CompareDialog(self, self.services, sel[0].item.path, sel[1].item.path).exec()
+        self.window.open_compare(sel[0].item.path, sel[1].item.path)

@@ -2,7 +2,6 @@
 """Check framework: context passed to checks, registry and safe runner."""
 from __future__ import annotations
 
-import io
 import traceback
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -12,7 +11,7 @@ from ..core.models import EvidenceItem, Finding, Status, Strength
 from ..metadata.exiftool import ExifTool
 from ..metadata.meta import Metadata
 
-CHECK_ORDER = ["integrity", "structure", "device", "timestamps", "software", "quantization",
+CHECK_ORDER = ["integrity", "structure", "device", "timestamps", "photos_db", "software", "quantization",
                "thumbnail", "double_jpeg", "ela", "c2pa", "gps", "stripping"]
 MAX_IN_MEMORY = 512 * 1024 * 1024
 
@@ -31,6 +30,8 @@ class CheckContext:
     _image: object = field(default=None, repr=False)
     _image_loaded: bool = field(default=False, repr=False)
     image_scale: int = 1
+    asset: object = None           # linked Photos.sqlite asset, if any
+    link_method: str | None = None
 
     def data(self) -> bytes:
         if self._data is None:

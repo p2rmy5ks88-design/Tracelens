@@ -73,9 +73,10 @@ class EvidenceItem:
     ctime: datetime
     atime: datetime
     intake_time: datetime
+    origin: dict[str, str] | None = None   # {"container", "container_key", "member"} when read from an extraction
 
     def to_dict(self) -> dict[str, Any]:
-        return {"path": str(self.path), "size": self.size, "hashes": asdict(self.hashes),
+        return {"origin": self.origin, "path": str(self.path), "size": self.size, "hashes": asdict(self.hashes),
                 "detected_type": self.detected_type, "extension": self.extension,
                 "mtime": self.mtime.isoformat(), "ctime": self.ctime.isoformat(),
                 "atime": self.atime.isoformat(), "intake_time": self.intake_time.isoformat()}
@@ -84,7 +85,8 @@ class EvidenceItem:
     def from_dict(cls, d: dict[str, Any]) -> "EvidenceItem":
         f = datetime.fromisoformat
         return cls(Path(d["path"]), d["size"], Hashes(**d["hashes"]), d["detected_type"],
-                   d["extension"], f(d["mtime"]), f(d["ctime"]), f(d["atime"]), f(d["intake_time"]))
+                   d["extension"], f(d["mtime"]), f(d["ctime"]), f(d["atime"]), f(d["intake_time"]),
+                   d.get("origin"))
 
 
 @dataclass

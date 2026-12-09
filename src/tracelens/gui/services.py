@@ -22,6 +22,7 @@ class Services(QObject):
         self.case = None
         self.session_results: list = []
         self._tasks: list = []
+        self.extraction_summaries: dict[str, dict] = {}   # by container path
 
     def start(self) -> None:
         self.exiftool.start()
@@ -58,8 +59,10 @@ class Services(QObject):
         """Start a background Task and keep track of it so it can be cancelled on shutdown."""
         self._tasks = [t for t in self._tasks if not getattr(t, "done", False)]
         self._tasks.append(task)
-        task.signals.finished.connect(lambda *_: setattr(task, "done", True))
-        task.signals.failed.connect(lambda *_: setattr(task, "done", True))
+        for name in ("finished", "failed", "done"):
+            sig = getattr(task.signals, name, None)
+            if sig is not None:
+                sig.connect(lambda *_: setattr(task, "done", True))
         self.pool.start(task)
 
     def busy(self) -> bool:

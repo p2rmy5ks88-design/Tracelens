@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import threading
 import traceback
-from pathlib import Path
 from typing import Callable
 
 from PySide6.QtCore import QObject, QRunnable, Signal
