@@ -33,6 +33,11 @@ def examine(path: Path, exiftool: ExifTool, workdir: Path, audit: AuditLog | Non
             findings += as_findings(explain(ctx.meta, findings, asset=asset, fs_times=fs_times))
         except Exception:  # explanations are an aid; never break an examination
             pass
+        from .analysis.origin import origin_findings
+        try:
+            findings += origin_findings(item.path, ctx.meta, asset, item)
+        except Exception:
+            pass
     derived = {f.check_id: Path(f.evidence["figure"]) for f in findings if f.evidence.get("figure")}
     result = ExamResult(item, raw, findings, derived,
                         {"TraceLens": __version__, "ExifTool": exiftool.version})

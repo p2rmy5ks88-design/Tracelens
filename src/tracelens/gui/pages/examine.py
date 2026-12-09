@@ -122,11 +122,12 @@ class ExaminePage(QWidget):
         self.device = QWidget()
         self.location = QWidget()
         self.edits = QWidget()
+        self.origin_tab = QWidget()
         self.analysis = QWidget()
         self.metadata_table = MetadataTable()
         self.hex_view = HexView()
         for w, name in ((self.overview, "Overview"), (self.timeline, "Timeline"), (self.device, "Device"),
-                        (self.location, "Location"), (self.edits, "Edits and integrity"),
+                        (self.location, "Location"), (self.edits, "Edits and integrity"), (self.origin_tab, "Origin"),
                         (self.analysis, "Image analysis"), (self.metadata_table, "All metadata"),
                         (self.hex_view, "Hex")):
             if w in (self.metadata_table, self.hex_view):
@@ -245,7 +246,8 @@ class ExaminePage(QWidget):
 
     def _fill(self, r, payload):
         fs = r.findings
-        for w in (self.overview, self.timeline, self.device, self.location, self.edits, self.analysis):
+        for w in (self.overview, self.timeline, self.device, self.location, self.edits, self.origin_tab,
+                  self.analysis):
             self._clear(w)
         sc, self._rows = self._rows_widget(fs, expand_first=True)
         self.overview.layout().addWidget(sc)
@@ -308,6 +310,10 @@ class ExaminePage(QWidget):
         self.location.layout().addWidget(sc, 1)
         sc, _ = self._rows_widget([f for f in fs if f.check_id in EDIT_CHECKS])
         self.edits.layout().addWidget(sc)
+        self.origin_tab.layout().addWidget(label("Indicators of how this file arrived. Each names its source; "
+                                                 "none is proof on its own.", "muted", wrap=True))
+        sc, _ = self._rows_widget([f for f in fs if f.check_id in ("origin", "photos_db")])
+        self.origin_tab.layout().addWidget(sc)
         inner = QWidget()
         v = QVBoxLayout(inner)
         any_fig = False
